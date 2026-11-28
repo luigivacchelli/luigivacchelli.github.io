@@ -19,6 +19,9 @@
     let webcamStream = null;
     let webcamRequestPending = false;
     let webcamRequestVersion = 0;
+    let webcamPermissionGranted = false;
+    let initialWebcamRequestStarted = false;
+    let initialWebcamAccessReady = false;
     let pageIsLeaving = false;
     let previouslyFocusedElement = null;
     const loadingStartedAt = performance.now();
@@ -81,7 +84,6 @@
         document.documentElement.classList.add('overlay-active');
         requestAnimationFrame(() => aboutOverlay.focus({ preventScroll: true }));
         upgradeOverlayImage();
-        requestWebcamAccess();
     }
     
     function closeOverlay() {
@@ -116,8 +118,9 @@
         });
     }
     
-    function requestWebcamAccess() {
+    function requestWebcamAccess({ allowPrompt = false } = {}) {
         if (!webcamVideo || !webcamContainer || webcamRequestPending || document.hidden || pageIsLeaving) return;
+        if (!allowPrompt && !webcamPermissionGranted) return;
         webcamContainer.style.removeProperty('display');
         if (webcamStream?.getVideoTracks().some(track => track.readyState === 'live')) {
             if (webcamVideo.srcObject !== webcamStream) webcamVideo.srcObject = webcamStream;
@@ -134,10 +137,11 @@
         navigator.mediaDevices.getUserMedia({ video: true })
             .then(stream => {
                 webcamRequestPending = false;
+                webcamPermissionGranted = true;
                 if (pageIsLeaving || document.hidden || requestVersion !== webcamRequestVersion) {
                     stream.getTracks().forEach(track => track.stop());
-                    if (!pageIsLeaving && !document.hidden && aboutOverlay?.classList.contains('is-open')) {
-                        requestWebcamAccess();
+                    if (!pageIsLeaving && !document.hidden && webcamPermissionGranted) {
+                        requestAnimationFrame(() => requestWebcamAccess());
                     }
                     return;
                 }
@@ -155,6 +159,7 @@
             })
             .catch(() => {
                 webcamRequestPending = false;
+                webcamPermissionGranted = false;
                 webcamContainer.style.display = 'none';
             });
     }
@@ -168,10 +173,18 @@
         if (webcamVideo) webcamVideo.srcObject = null;
     }
 
+    function requestInitialWebcamAccess() {
+        if (!initialWebcamAccessReady || initialWebcamRequestStarted || document.hidden || pageIsLeaving) return;
+        initialWebcamRequestStarted = true;
+        requestWebcamAccess({ allowPrompt: true });
+    }
+
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
             stopWebcam();
-        } else {
+        } else if (!initialWebcamRequestStarted) {
+            requestInitialWebcamAccess();
+        } else if (webcamPermissionGranted) {
             requestWebcamAccess();
         }
     });
@@ -1531,18 +1544,22 @@
             document.body.classList.add('loading-finished');
             document.body.classList.add('layout-ready');
 
+            initialWebcamAccessReady = true;
+
             if (preloader) {
+                const fallbackTimer = setTimeout(requestInitialWebcamAccess, 1200);
                 const requestAfterFade = event => {
                     if (event.target === preloader && event.propertyName === 'opacity') {
                         preloader.removeEventListener('transitionend', requestAfterFade);
-                        requestWebcamAccess();
+                        clearTimeout(fallbackTimer);
+                        requestInitialWebcamAccess();
                     }
                 };
                 preloader.addEventListener('transitionend', requestAfterFade);
                 preloader.classList.add('hidden');
                 preloader.setAttribute('aria-hidden', 'true');
             } else {
-                requestWebcamAccess();
+                requestInitialWebcamAccess();
             }
 
             const easterEggActive = checkForEasterEgg();
@@ -1774,9 +1791,11 @@
         stopWebcam();
     });
 
-    window.addEventListener('pageshow', () => {
+    window.addEventListener('pageshow', event => {
         pageIsLeaving = false;
-        requestWebcamAccess();
+        if (event.persisted && webcamPermissionGranted && !document.hidden) {
+            requestWebcamAccess();
+        }
     });
 
 })();
