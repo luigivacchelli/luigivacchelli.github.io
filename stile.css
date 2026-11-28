@@ -293,23 +293,6 @@ body.loading-finished #preloader p {
     transition: opacity 1s ease, visibility 0s linear 0s, pointer-events 0s linear 0s;
 }
 
-.about-close {
-    position: absolute;
-    top: max(0.75rem, env(safe-area-inset-top));
-    right: max(0.75rem, env(safe-area-inset-right));
-    z-index: calc(var(--z-overlay-content) + 1);
-    width: 44px;
-    height: 44px;
-    border: 0;
-    padding: 0;
-    background: transparent;
-    color: var(--color-primary);
-    font: inherit;
-    font-size: 2rem;
-    line-height: 1;
-    cursor: pointer;
-}
-
 .about-background {
     position: absolute;
     inset: 0;
@@ -449,7 +432,6 @@ body.loading-finished #preloader p {
 }
 
 .media-control:focus-visible,
-.about-close:focus-visible,
 .carousel-container:focus-visible,
 .color-blend:focus-visible {
   outline: 2px solid var(--color-primary);

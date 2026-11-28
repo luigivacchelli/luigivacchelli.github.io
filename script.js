@@ -15,7 +15,6 @@
     const aboutTrigger      = document.getElementById('about-trigger');
     const aboutOverlay      = document.getElementById('about-overlay');
     const aboutBackground   = document.getElementById('about-background');
-    const aboutCloseButton  = document.getElementById('about-close');
     const easterEggLayer    = document.getElementById('easter-egg-layer');
     let webcamStream = null;
     let webcamRequestPending = false;
@@ -33,7 +32,6 @@
             aboutLink:              "whoami",
             aboutOpen:              "Open About Me",
             aboutDialog:            "About Luigi Vacchelli",
-            aboutClose:             "Close About",
             galleryNext:            "Show next gallery image",
             colorCycle:             "Change the graphic color",
             carouselName:           "Photograph carousel",
@@ -53,7 +51,6 @@
             aboutLink:              "chisono",
             aboutOpen:              "Apri Chi Sono",
             aboutDialog:            "Chi sono Luigi Vacchelli",
-            aboutClose:             "Chiudi Chi Sono",
             galleryNext:            "Mostra l'immagine successiva",
             colorCycle:             "Cambia il colore dell'elemento grafico",
             carouselName:           "Carosello fotografico",
@@ -82,7 +79,7 @@
         aboutOverlay.setAttribute('aria-hidden', 'false');
         aboutOverlay.classList.add('is-open');
         document.documentElement.classList.add('overlay-active');
-        requestAnimationFrame(() => (aboutCloseButton || aboutOverlay).focus({ preventScroll: true }));
+        requestAnimationFrame(() => aboutOverlay.focus({ preventScroll: true }));
         upgradeOverlayImage();
         requestWebcamAccess();
     }
@@ -1729,7 +1726,6 @@
         allCarousels.forEach(setupInfiniteCarousel);
         setupFooterObserver();
         if (aboutTrigger)    aboutTrigger.addEventListener('click', openOverlay);
-        if (aboutCloseButton) aboutCloseButton.addEventListener('click', closeOverlay);
         if (aboutBackground) aboutBackground.addEventListener('click', closeOverlay);
         document.addEventListener('keydown', (event) => {
             if (!aboutOverlay?.classList.contains('is-open')) return;
