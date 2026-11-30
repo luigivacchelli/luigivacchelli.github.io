@@ -601,8 +601,6 @@
         });
         archiveTrigger.addEventListener('click', () => {
             if (!archiveIsOpen()) openArchive();
-            else if (viewerIsOpen()) closeViewer();
-            else closeArchive(false);
         });
         homeTrigger?.addEventListener('click', () => {
             if (archiveIsOpen()) leaveArchive();
@@ -993,6 +991,7 @@
         // is ever refactored to be callable multiple times, move this listener to the
         // main DOMContentLoaded block alongside the other aboutTrigger listeners.
         aboutTrigger.addEventListener('click', () => {
+            if (aboutOverlay?.classList.contains('is-open')) return;
             if (video) {
                 video.pause();
                 container.classList.remove('is-playing');
@@ -1005,6 +1004,44 @@
         const root = document.documentElement;
         document.addEventListener('pointerdown', () => root.classList.add('pointer-input'), true);
         document.addEventListener('keydown', () => root.classList.remove('pointer-input'), true);
+    }
+
+    function setupHeaderFeedback() {
+        const timers = new WeakMap();
+        const supportsHover = window.matchMedia('(hover: hover)').matches;
+        const willNavigate = button => {
+            const archiveOpen = archiveView?.classList.contains('is-open') === true;
+            if (button === homeTrigger) return archiveOpen;
+            if (button === archiveTrigger) return !archiveOpen;
+            if (button === aboutTrigger) return !aboutOverlay?.classList.contains('is-open');
+            return false;
+        };
+
+        [homeTrigger, archiveTrigger, aboutTrigger].forEach(button => {
+            if (!button) return;
+            button.addEventListener('click', () => {
+                if (!willNavigate(button)) return;
+
+                const previousTimers = timers.get(button);
+                if (previousTimers) {
+                    clearTimeout(previousTimers.fade);
+                    clearTimeout(previousTimers.finish);
+                }
+                button.classList.remove('header-action-flash', 'header-action-fading');
+
+                button.classList.add('header-action-flash');
+                const nextTimers = {};
+                nextTimers.fade = setTimeout(() => {
+                    button.classList.remove('header-action-flash');
+                    button.classList.add('header-action-fading');
+                    nextTimers.finish = setTimeout(() => {
+                        button.classList.remove('header-action-fading');
+                        timers.delete(button);
+                    }, 1000);
+                }, 2000);
+                timers.set(button, nextTimers);
+            });
+        });
     }
 
     function setupVideoLoading() {
@@ -2228,6 +2265,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         if (preloaderContent) preloaderContent.classList.add('ready');
         setupMediaControlFocus();
+        setupHeaderFeedback();
         translatePage();
         setupResponsiveGalleryOrder();
         setupInfiniteGallery();

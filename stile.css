@@ -221,7 +221,7 @@ body.loading-finished #preloader p {
   font-size: 1rem;
   font-weight: normal;
   color: var(--color-primary);
-  transition: color 0.3s ease-out, opacity 2s ease-out;
+  transition: color 0.2s ease-out, opacity 2s ease-out;
 }
 
 .header-right {
@@ -232,19 +232,11 @@ body.loading-finished #preloader p {
 
 .about-toggle {
     cursor: pointer;
-    text-decoration: underline;
-    text-decoration-color: transparent;
-    text-underline-offset: 0.15em;
-    transition: color 0.3s ease, text-decoration-color 0.3s ease;
     background: none;
     border: none;
     padding: 0;
     font-family: inherit;
     font-size: inherit;
-}
-
-.about-toggle:hover {
-    color: var(--color-hover);
 }
 
 .home-link {
@@ -256,8 +248,28 @@ body.loading-finished #preloader p {
     cursor: pointer;
 }
 
-.about-toggle.is-active {
-    text-decoration-color: currentColor;
+@media (hover: hover) {
+    .page-header .header-left:hover:not(.header-action-flash):not(.header-action-fading),
+    .page-header .about-toggle:hover:not(.header-action-flash):not(.header-action-fading) {
+        color: var(--color-hover);
+    }
+}
+
+.page-header .header-action-flash {
+    color: var(--color-hover);
+    transition: none;
+}
+
+.page-header .header-action-fading {
+    color: var(--color-primary);
+    transition: color 1s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page-header .header-left,
+    .page-header .about-toggle {
+        transition-duration: 0.01ms;
+    }
 }
 
 /* Footer */
