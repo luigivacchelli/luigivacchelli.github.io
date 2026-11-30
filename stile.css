@@ -37,10 +37,10 @@
 /* --- DARK MODE --- */
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-primary: #205EA6;
-    --color-secondary: #D14D41;
-    --color-secondary2: #D0A215;
-    --color-hover: #5BA32A;
+    --color-primary: #2D79CA;
+    --color-secondary: #F41A18;
+    --color-secondary2: #E53E00;
+    --color-hover: #079808;
     --page-background: #000000;
     --border-color: #FFFFFF;
     --archive-viewer-backdrop: rgba(0, 0, 0, 0.96);
