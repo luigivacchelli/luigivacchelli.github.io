@@ -27,6 +27,7 @@
     let initialWebcamAccessReady = false;
     let pageIsLeaving = false;
     let previouslyFocusedElement = null;
+    let cancelAboutHeaderFeedback = () => {};
     const loadingStartedAt = performance.now();
     
     // --- DICTIONARY FOR TRANSLATIONS ---
@@ -113,6 +114,7 @@
     
     function closeOverlay() {
         if (!aboutOverlay || !aboutOverlay.classList.contains('is-open')) return;
+        cancelAboutHeaderFeedback();
         aboutOverlay.classList.remove('is-open');
         aboutOverlay.setAttribute('aria-hidden', 'true');
         aboutOverlay.inert = true;
@@ -1008,7 +1010,6 @@
 
     function setupHeaderFeedback() {
         const timers = new WeakMap();
-        const supportsHover = window.matchMedia('(hover: hover)').matches;
         const willNavigate = button => {
             const archiveOpen = archiveView?.classList.contains('is-open') === true;
             if (button === homeTrigger) return archiveOpen;
@@ -1017,17 +1018,29 @@
             return false;
         };
 
+        const clearFeedback = button => {
+            const previousTimers = timers.get(button);
+            if (previousTimers) {
+                clearTimeout(previousTimers.fade);
+                clearTimeout(previousTimers.finish);
+                timers.delete(button);
+            }
+            button.classList.remove('header-action-flash', 'header-action-fading');
+        };
+
+        cancelAboutHeaderFeedback = () => {
+            if (!aboutTrigger) return;
+            clearFeedback(aboutTrigger);
+            aboutTrigger.classList.add('header-action-reset');
+            requestAnimationFrame(() => aboutTrigger.classList.remove('header-action-reset'));
+        };
+
         [homeTrigger, archiveTrigger, aboutTrigger].forEach(button => {
             if (!button) return;
             button.addEventListener('click', () => {
                 if (!willNavigate(button)) return;
 
-                const previousTimers = timers.get(button);
-                if (previousTimers) {
-                    clearTimeout(previousTimers.fade);
-                    clearTimeout(previousTimers.finish);
-                }
-                button.classList.remove('header-action-flash', 'header-action-fading');
+                clearFeedback(button);
 
                 button.classList.add('header-action-flash');
                 const nextTimers = {};

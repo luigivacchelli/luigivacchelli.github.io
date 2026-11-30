@@ -257,10 +257,16 @@ body.loading-finished #preloader p {
 }
 
 @media (hover: hover) {
-    .page-header .header-left:hover:not(.header-action-flash):not(.header-action-fading),
-    .page-header .about-toggle:hover:not(.header-action-flash):not(.header-action-fading) {
+    body.archive-open .page-header .header-left:hover:not(.header-action-flash):not(.header-action-fading),
+    body:not(.archive-open) .page-header #archive-trigger:hover:not(.header-action-flash):not(.header-action-fading),
+    html:not(.overlay-active) .page-header #about-trigger:hover:not(.header-action-flash):not(.header-action-fading):not(.header-action-reset) {
         color: var(--color-hover);
     }
+}
+
+.page-header #about-trigger.header-action-reset {
+    color: var(--color-primary);
+    transition: none;
 }
 
 .page-header .header-action-flash {
