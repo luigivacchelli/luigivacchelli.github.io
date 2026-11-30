@@ -1,0 +1,558 @@
+{
+  "images": [
+    {
+      "preview": "pictures/bw/lores/ambulance.webp",
+      "fullSrc": "pictures/bw/hires/ambulance.jpg",
+      "title": "Ambulance",
+      "width": 1400,
+      "height": 928
+    },
+    {
+      "preview": "pictures/bw/lores/balls.webp",
+      "fullSrc": "pictures/bw/hires/balls.jpg",
+      "title": "Balls",
+      "width": 500,
+      "height": 500
+    },
+    {
+      "preview": "pictures/bw/lores/bike.webp",
+      "fullSrc": "pictures/bw/hires/bike.jpg",
+      "title": "Bike",
+      "width": 1400,
+      "height": 933
+    },
+    {
+      "preview": "pictures/bw/lores/favignana.webp",
+      "fullSrc": "pictures/bw/hires/favignana.jpg",
+      "title": "Favignana",
+      "width": 3090,
+      "height": 2048
+    },
+    {
+      "preview": "pictures/bw/lores/field.webp",
+      "fullSrc": "pictures/bw/hires/field.jpg",
+      "title": "Field",
+      "width": 2258,
+      "height": 2299
+    },
+    {
+      "preview": "pictures/bw/lores/fly.webp",
+      "fullSrc": "pictures/bw/hires/fly.jpg",
+      "title": "Fly",
+      "width": 2297,
+      "height": 3544
+    },
+    {
+      "preview": "pictures/bw/lores/frame.webp",
+      "fullSrc": "pictures/bw/hires/frame.jpg",
+      "title": "Frame",
+      "width": 1200,
+      "height": 795
+    },
+    {
+      "preview": "pictures/bw/lores/jewels.webp",
+      "fullSrc": "pictures/bw/hires/jewels.jpg",
+      "title": "Jewels",
+      "width": 2058,
+      "height": 1372
+    },
+    {
+      "preview": "pictures/bw/lores/malpensa.webp",
+      "fullSrc": "pictures/bw/hires/malpensa.jpg",
+      "title": "Malpensa",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/bw/lores/mirrors.webp",
+      "fullSrc": "pictures/bw/hires/mirrors.jpg",
+      "title": "Mirrors",
+      "width": 3090,
+      "height": 2048
+    },
+    {
+      "preview": "pictures/bw/lores/nonnahands.webp",
+      "fullSrc": "pictures/bw/hires/nonnahands.jpg",
+      "title": "Nonnahands",
+      "width": 2058,
+      "height": 1372
+    },
+    {
+      "preview": "pictures/bw/lores/oldman.webp",
+      "fullSrc": "pictures/bw/hires/oldman.jpg",
+      "title": "Oldman",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/bw/lores/piazzaduomo.webp",
+      "fullSrc": "pictures/bw/hires/piazzaduomo.jpg",
+      "title": "Piazzaduomo",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/bw/lores/slate.webp",
+      "fullSrc": "pictures/bw/hires/slate.jpg",
+      "title": "Slate",
+      "width": 2058,
+      "height": 1372
+    },
+    {
+      "preview": "pictures/bw/lores/tatemodern.webp",
+      "fullSrc": "pictures/bw/hires/tatemodern.jpg",
+      "title": "Tatemodern",
+      "width": 3090,
+      "height": 2048
+    },
+    {
+      "preview": "pictures/bw/lores/tent.webp",
+      "fullSrc": "pictures/bw/hires/tent.jpg",
+      "title": "Tent",
+      "width": 3090,
+      "height": 2048
+    },
+    {
+      "preview": "pictures/bw/lores/tube.webp",
+      "fullSrc": "pictures/bw/hires/tube.jpg",
+      "title": "Tube",
+      "width": 2058,
+      "height": 1372
+    },
+    {
+      "preview": "pictures/bw/lores/wave.webp",
+      "fullSrc": "pictures/bw/hires/wave.jpg",
+      "title": "Wave",
+      "width": 3090,
+      "height": 2048
+    },
+    {
+      "preview": "pictures/bw/lores/web.webp",
+      "fullSrc": "pictures/bw/hires/web.jpg",
+      "title": "Web",
+      "width": 3090,
+      "height": 2048
+    },
+    {
+      "preview": "pictures/bw/lores/wip.webp",
+      "fullSrc": "pictures/bw/hires/wip.jpg",
+      "title": "Wip",
+      "width": 933,
+      "height": 1400
+    },
+    {
+      "preview": "pictures/c41/lores/antenne.webp",
+      "fullSrc": "pictures/c41/hires/antenne.jpg",
+      "title": "Antenne",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/c41/lores/babies.webp",
+      "fullSrc": "pictures/c41/hires/babies.jpg",
+      "title": "Babies",
+      "width": 1210,
+      "height": 1614
+    },
+    {
+      "preview": "pictures/c41/lores/boomoperator.webp",
+      "fullSrc": "pictures/c41/hires/boomoperator.jpg",
+      "title": "Boomoperator",
+      "width": 1470,
+      "height": 980
+    },
+    {
+      "preview": "pictures/c41/lores/broken.webp",
+      "fullSrc": "pictures/c41/hires/broken.jpg",
+      "title": "Broken",
+      "width": 3024,
+      "height": 4032
+    },
+    {
+      "preview": "pictures/c41/lores/campoimperatore1.webp",
+      "fullSrc": "pictures/c41/hires/campoimperatore1.jpg",
+      "title": "Campoimperatore1",
+      "width": 1750,
+      "height": 1150
+    },
+    {
+      "preview": "pictures/c41/lores/campoimperatore2.webp",
+      "fullSrc": "pictures/c41/hires/campoimperatore2.jpg",
+      "title": "Campoimperatore2",
+      "width": 1131,
+      "height": 1140
+    },
+    {
+      "preview": "pictures/c41/lores/csmilan.webp",
+      "fullSrc": "pictures/c41/hires/csmilan.jpg",
+      "title": "Csmilan",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/c41/lores/dangerzone.webp",
+      "fullSrc": "pictures/c41/hires/dangerzone.jpg",
+      "title": "Dangerzone",
+      "width": 2160,
+      "height": 3840
+    },
+    {
+      "preview": "pictures/c41/lores/edera.webp",
+      "fullSrc": "pictures/c41/hires/edera.jpg",
+      "title": "Edera",
+      "width": 1400,
+      "height": 930
+    },
+    {
+      "preview": "pictures/c41/lores/epm.webp",
+      "fullSrc": "pictures/c41/hires/epm.jpg",
+      "title": "Epm",
+      "width": 865,
+      "height": 1280
+    },
+    {
+      "preview": "pictures/c41/lores/fairies.webp",
+      "fullSrc": "pictures/c41/hires/fairies.jpg",
+      "title": "Fairies",
+      "width": 3601,
+      "height": 2433
+    },
+    {
+      "preview": "",
+      "fullSrc": "pictures/c41/hires/feverdream.jpg",
+      "title": "Feverdream",
+      "width": 2000,
+      "height": 2000
+    },
+    {
+      "preview": "pictures/c41/lores/gorka.webp",
+      "fullSrc": "pictures/c41/hires/gorka.jpg",
+      "title": "Gorka",
+      "width": 3500,
+      "height": 2300
+    },
+    {
+      "preview": "pictures/c41/lores/goviskate.webp",
+      "fullSrc": "pictures/c41/hires/goviskate.jpg",
+      "title": "Goviskate",
+      "width": 3500,
+      "height": 2300
+    },
+    {
+      "preview": "pictures/c41/lores/greenhand.webp",
+      "fullSrc": "pictures/c41/hires/greenhand.jpg",
+      "title": "Greenhand",
+      "width": 2169,
+      "height": 3858
+    },
+    {
+      "preview": "pictures/c41/lores/hand.webp",
+      "fullSrc": "pictures/c41/hires/hand.jpg",
+      "title": "Hand",
+      "width": 3090,
+      "height": 2048
+    },
+    {
+      "preview": "pictures/c41/lores/helicopter.webp",
+      "fullSrc": "pictures/c41/hires/helicopter.jpg",
+      "title": "Helicopter",
+      "width": 1750,
+      "height": 1150
+    },
+    {
+      "preview": "pictures/c41/lores/industry.webp",
+      "fullSrc": "pictures/c41/hires/industry.jpg",
+      "title": "Industry",
+      "width": 5829,
+      "height": 5595
+    },
+    {
+      "preview": "",
+      "fullSrc": "pictures/c41/hires/jellyfish.png",
+      "title": "Jellyfish",
+      "width": 3840,
+      "height": 2160
+    },
+    {
+      "preview": "pictures/c41/lores/kayaks.webp",
+      "fullSrc": "pictures/c41/hires/kayaks.jpg",
+      "title": "Kayaks",
+      "width": 1470,
+      "height": 980
+    },
+    {
+      "preview": "",
+      "fullSrc": "pictures/c41/hires/kidpool.jpg",
+      "title": "Kidpool",
+      "width": 4032,
+      "height": 3024
+    },
+    {
+      "preview": "pictures/c41/lores/lundacar.webp",
+      "fullSrc": "pictures/c41/hires/lundacar.jpg",
+      "title": "Lundacar",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/c41/lores/lundahighway.webp",
+      "fullSrc": "pictures/c41/hires/lundahighway.jpg",
+      "title": "Lundahighway",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "",
+      "fullSrc": "pictures/c41/hires/motherfatherlove.jpg",
+      "title": "Motherfatherlove",
+      "width": 4032,
+      "height": 3024
+    },
+    {
+      "preview": "pictures/c41/lores/nervi.webp",
+      "fullSrc": "pictures/c41/hires/nervi.jpg",
+      "title": "Nervi",
+      "width": 2132,
+      "height": 2138
+    },
+    {
+      "preview": "pictures/c41/lores/orangetrees.webp",
+      "fullSrc": "pictures/c41/hires/orangetrees.jpg",
+      "title": "Orangetrees",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/c41/lores/plane.webp",
+      "fullSrc": "pictures/c41/hires/plane.jpg",
+      "title": "Plane",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/c41/lores/pool.webp",
+      "fullSrc": "pictures/c41/hires/pool.jpg",
+      "title": "Pool",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/c41/lores/rock.webp",
+      "fullSrc": "pictures/c41/hires/rock.jpg",
+      "title": "Rock",
+      "width": 2782,
+      "height": 2185
+    },
+    {
+      "preview": "pictures/c41/lores/sciure.webp",
+      "fullSrc": "pictures/c41/hires/sciure.jpg",
+      "title": "Sciure",
+      "width": 1750,
+      "height": 1150
+    },
+    {
+      "preview": "pictures/c41/lores/sea.webp",
+      "fullSrc": "pictures/c41/hires/sea.jpg",
+      "title": "Sea",
+      "width": 2134,
+      "height": 2129
+    },
+    {
+      "preview": "pictures/c41/lores/stpeter.webp",
+      "fullSrc": "pictures/c41/hires/stpeter.jpg",
+      "title": "Stpeter",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/c41/lores/streaks.webp",
+      "fullSrc": "pictures/c41/hires/streaks.jpg",
+      "title": "Streaks",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/c41/lores/tevere.webp",
+      "fullSrc": "pictures/c41/hires/tevere.jpg",
+      "title": "Tevere",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "pictures/c41/lores/tissue.webp",
+      "fullSrc": "pictures/c41/hires/tissue.jpg",
+      "title": "Tissue",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "preview": "pictures/c41/lores/track.webp",
+      "fullSrc": "pictures/c41/hires/track.jpg",
+      "title": "Track",
+      "width": 1134,
+      "height": 1149
+    },
+    {
+      "preview": "pictures/c41/lores/tree.webp",
+      "fullSrc": "pictures/c41/hires/tree.jpg",
+      "title": "Tree",
+      "width": 5613,
+      "height": 5454
+    },
+    {
+      "preview": "pictures/c41/lores/valviola.webp",
+      "fullSrc": "pictures/c41/hires/valviola.jpg",
+      "title": "Valviola",
+      "width": 1445,
+      "height": 1137
+    },
+    {
+      "preview": "pictures/c41/lores/windows.webp",
+      "fullSrc": "pictures/c41/hires/windows.jpg",
+      "title": "Windows",
+      "width": 2400,
+      "height": 1600
+    },
+    {
+      "preview": "scans/lores/card.webp",
+      "fullSrc": "scans/hires/card.jpg",
+      "title": "Card",
+      "width": 906,
+      "height": 1280
+    },
+    {
+      "preview": "scans/lores/cat.webp",
+      "fullSrc": "scans/hires/cat.jpg",
+      "title": "Cat",
+      "width": 1280,
+      "height": 906
+    },
+    {
+      "preview": "scans/lores/hug.webp",
+      "fullSrc": "scans/hires/hug.jpg",
+      "title": "Hug",
+      "width": 906,
+      "height": 1280
+    },
+    {
+      "preview": "scans/lores/luck.webp",
+      "fullSrc": "scans/hires/luck.jpg",
+      "title": "Luck",
+      "width": 906,
+      "height": 1280
+    },
+    {
+      "preview": "scans/lores/scribbles.webp",
+      "fullSrc": "scans/hires/scribbles.jpg",
+      "title": "Scribbles",
+      "width": 906,
+      "height": 1280
+    },
+    {
+      "preview": "scans/lores/tackles.webp",
+      "fullSrc": "scans/hires/tackles.jpg",
+      "title": "Tackles",
+      "width": 906,
+      "height": 1280
+    },
+    {
+      "preview": "scans/lores/tickets.webp",
+      "fullSrc": "scans/hires/tickets.jpg",
+      "title": "Tickets",
+      "width": 906,
+      "height": 1280
+    }
+  ],
+  "videos": [
+    {
+      "src": "graphics/cog/lores/lvfav.mp4",
+      "fullSrc": "graphics/cog/hires/lvfav.mp4",
+      "preview": "pictures/posters/lvfav_poster.webp",
+      "title": "Lvfav",
+      "width": 1690,
+      "height": 1280,
+      "hasAudio": false
+    },
+    {
+      "src": "graphics/ghosts/lores/ghosts.mp4",
+      "fullSrc": "graphics/ghosts/hires/ghosts.mp4",
+      "preview": "pictures/posters/ghosts_poster.webp",
+      "title": "Ghosts",
+      "width": 720,
+      "height": 480,
+      "hasAudio": false
+    },
+    {
+      "src": "videos/dolphins/lores/dolphins.mp4",
+      "fullSrc": "videos/dolphins/hires/dolphins.mp4",
+      "preview": "pictures/posters/dolphins_poster.webp",
+      "title": "Dolphins",
+      "width": 1200,
+      "height": 664,
+      "hasAudio": false
+    },
+    {
+      "src": "videos/hires/lucci.mp4",
+      "fullSrc": "videos/hires/lucci.mp4",
+      "preview": "",
+      "title": "Lucci",
+      "width": 2160,
+      "height": 2160,
+      "hasAudio": false
+    },
+    {
+      "src": "videos/hires/octopus.mov",
+      "fullSrc": "videos/hires/octopus.mov",
+      "preview": "",
+      "title": "Octopus",
+      "width": 720,
+      "height": 1280,
+      "hasAudio": true
+    },
+    {
+      "src": "videos/hires/vulcano2.mp4",
+      "fullSrc": "videos/hires/vulcano2.mp4",
+      "preview": "",
+      "title": "Vulcano2",
+      "width": 3840,
+      "height": 2160,
+      "hasAudio": false
+    },
+    {
+      "src": "videos/lores/flares.mp4",
+      "fullSrc": "videos/hires/flares.mp4",
+      "preview": "pictures/posters/flares_poster.webp",
+      "title": "Flares",
+      "width": 1024,
+      "height": 576,
+      "hasAudio": false
+    },
+    {
+      "src": "videos/lores/rainbow.mp4",
+      "fullSrc": "videos/hires/rainbow.mp4",
+      "preview": "pictures/posters/rainbow_poster.webp",
+      "title": "Rainbow",
+      "width": 720,
+      "height": 1280,
+      "hasAudio": false
+    },
+    {
+      "src": "videos/lores/sun.mp4",
+      "fullSrc": "videos/hires/sun.mp4",
+      "preview": "pictures/posters/sun_poster.webp",
+      "title": "Sun",
+      "width": 1280,
+      "height": 720,
+      "hasAudio": false
+    },
+    {
+      "src": "videos/lores/vulcano.mp4",
+      "fullSrc": "videos/lores/vulcano.mp4",
+      "preview": "pictures/posters/vulcano_poster.webp",
+      "title": "Vulcano",
+      "width": 1280,
+      "height": 720,
+      "hasAudio": false
+    }
+  ]
+}

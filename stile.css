@@ -29,7 +29,9 @@
   --z-footer: 100;
   --z-overlay: 200;
   --z-overlay-content: 201;
+  --z-archive: 90;
   --z-preloader: 999;
+  --archive-viewer-backdrop: rgba(255, 255, 255, 0.96);
 }
 
 /* --- DARK MODE --- */
@@ -41,6 +43,7 @@
     --color-hover: #5BA32A;
     --page-background: #000000;
     --border-color: #FFFFFF;
+    --archive-viewer-backdrop: rgba(0, 0, 0, 0.96);
   }
   html .about-overlay {
     background: rgba(0, 0, 0, 0.6);
@@ -96,6 +99,8 @@ body {
     .page-header,
     .container,
     .about-overlay,
+    .archive-view,
+    .archive-viewer,
     #easter-egg-layer,
     #preloader,
     .video-toggle-container video,
@@ -219,9 +224,18 @@ body.loading-finished #preloader p {
   transition: color 0.3s ease-out, opacity 2s ease-out;
 }
 
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+}
+
 .about-toggle {
     cursor: pointer;
-    transition: color 0.3s ease;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.15em;
+    transition: color 0.3s ease, text-decoration-color 0.3s ease;
     background: none;
     border: none;
     padding: 0;
@@ -231,6 +245,19 @@ body.loading-finished #preloader p {
 
 .about-toggle:hover {
     color: var(--color-hover);
+}
+
+.home-link {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.about-toggle.is-active {
+    text-decoration-color: currentColor;
 }
 
 /* Footer */
@@ -251,6 +278,11 @@ body.loading-finished #preloader p {
 .site-footer.visible {
     opacity: 1;
     transform: translateY(0);
+}
+
+body.archive-open .site-footer {
+    visibility: hidden;
+    opacity: 0;
 }
 
 .site-footer p {
@@ -379,6 +411,204 @@ body.loading-finished #preloader p {
 .about-social-links a {
     font-size: 0.9rem;
     font-weight: bold;
+}
+
+/* ARCHIVE */
+.archive-view {
+    position: fixed;
+    inset: 2rem 0 0;
+    z-index: var(--z-archive);
+    display: flex;
+    flex-direction: column;
+    color: var(--color-primary);
+    background: var(--page-background);
+    opacity: 0;
+    transform: translateY(0.5rem);
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 0.42s;
+}
+
+.archive-view.is-open {
+    opacity: 1;
+    transform: translateY(0);
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 0s;
+}
+
+.archive-icon-button {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+}
+
+.archive-icon-button:hover {
+    color: var(--color-hover);
+}
+
+.archive-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+    align-content: start;
+    overflow-y: auto;
+    gap: 0.45rem;
+    padding: 0.45rem clamp(1rem, 2.5vw, 2rem) 1rem;
+    scrollbar-width: none;
+}
+
+.archive-grid::-webkit-scrollbar {
+    display: none;
+}
+
+.archive-entry {
+    min-width: 0;
+}
+
+.archive-item {
+    display: block;
+    width: 100%;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.archive-item:focus-visible,
+.archive-icon-button:focus-visible,
+.archive-hit-area:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+}
+
+.archive-thumb,
+.archive-video-placeholder {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    background: color-mix(in srgb, var(--page-background) 78%, var(--color-primary));
+}
+
+.archive-thumb {
+    object-fit: cover;
+}
+
+.archive-video-placeholder {
+    display: grid;
+    place-items: center;
+    color: var(--color-primary);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+}
+
+.archive-viewer {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    padding: 0;
+    background: var(--archive-viewer-backdrop);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.22s ease, visibility 0s linear 0.22s;
+}
+
+.archive-viewer.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.22s ease, visibility 0s linear 0s;
+}
+
+.archive-viewer-content {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 3.5rem clamp(5rem, 8vw, 7rem) 2rem;
+}
+
+.archive-viewer-media {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    place-items: center;
+}
+
+.archive-viewer-media img,
+.archive-viewer-media video {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.archive-viewer-image {
+    opacity: 1;
+    transition: opacity 0.18s ease;
+}
+
+.archive-viewer-image.is-upgrading {
+    opacity: 0.7;
+}
+
+.archive-icon-button {
+    position: absolute;
+    z-index: 3;
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    font-family: sans-serif;
+    font-size: 1.5rem;
+    line-height: 1;
+}
+
+.archive-viewer-close {
+    top: 0.35rem;
+    right: 0.65rem;
+}
+
+.archive-hit-area {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 4rem;
+    width: min(16vw, 7rem);
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.archive-hit-left { left: 0; cursor: w-resize; }
+.archive-hit-right { right: 0; cursor: e-resize; }
+
+.archive-hit-area:focus-visible {
+    outline-offset: -4px;
+}
+
+::view-transition-group(archive-media) {
+    animation-duration: 0.4s;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(archive-media) {
+        animation-duration: 0.01ms;
+    }
 }
 
 /* Future About layout option: divider and project-link styles can return if that section is added to index.html. */
@@ -569,6 +799,7 @@ html.pointer-input .media-control:focus {
 /* === END OF COLOUR BLEND TILE === */
 
 html.overlay-active { overflow: hidden !important; }
+html.archive-active { overflow: hidden !important; }
 
 /* === EASTER EGG LAYER === */
 #easter-egg-layer {
@@ -627,6 +858,7 @@ body.easter-egg-active .about-toggle {
   }
   
   .page-header { padding: 0 var(--mobile-padding) 0.25rem; }
+  .header-right { gap: 1rem; }
   .about-overlay { align-items: center; overflow-y: auto; }
   .about-content-container {
       flex-direction: column;
@@ -641,6 +873,12 @@ body.easter-egg-active .about-toggle {
   .about-social-links { justify-content: center; gap: 1.5rem; }
   
   #webcam { width: 100%; height: 100%; }
+
+  .archive-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); gap: 0.4rem; padding-inline: 0.75rem; }
+  .archive-grid { padding-top: 0.25rem; }
+  .archive-viewer-content { padding: 3rem 2.5rem 4.5rem; }
+  .archive-hit-area { width: 18vw; bottom: 4.5rem; }
+  .archive-icon-button { width: 2.25rem; height: 2.25rem; font-size: 1.25rem; }
 
     .container.mobile-stacked > .column:not(.mobile-column) {
         display: none;

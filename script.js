@@ -12,6 +12,9 @@
     const galleryImages     = document.querySelectorAll('main .media-link img');
     const i18nElements      = document.querySelectorAll('[data-i18n-key]');
     const headerLeft        = document.querySelector('.header-left');
+    const homeTrigger       = document.getElementById('home-trigger');
+    const archiveTrigger    = document.getElementById('archive-trigger');
+    const archiveView       = document.getElementById('archive-view');
     const aboutTrigger      = document.getElementById('about-trigger');
     const aboutOverlay      = document.getElementById('about-overlay');
     const aboutBackground   = document.getElementById('about-background');
@@ -32,9 +35,20 @@
             documentTitle:          "Luigi Vacchelli | Director and Photographer",
             metaDescription:        "Luigi Vacchelli is a director and photographer based in Rome, Italy. Explore his photography and film work.",
             welcomeMessage:         `This site uses your webcam to enhance the experience. <br> Please don't be shy!`,
+            archiveLink:            "archive",
+            archiveOpen:            "Open the archive",
+            homeLink:               "Return to the main page",
+            archiveImageLabel:      "Open {title}",
+            archiveCogLabel:        "Cog",
+            archiveDolphinLabel:    "Dolphins",
+            viewerClose:            "Close enlarged media",
+            viewerPrevious:         "Previous work",
+            viewerNext:             "Next work",
             aboutLink:              "whoami",
             aboutOpen:              "Open About Me",
             aboutDialog:            "About Luigi Vacchelli",
+            archiveDialog:          "Portfolio archive",
+            archiveViewer:          "Enlarged archive item",
             galleryNext:            "Show next gallery image",
             colorCycle:             "Change the graphic color",
             carouselName:           "Photograph carousel",
@@ -51,9 +65,20 @@
             documentTitle:          "Luigi Vacchelli | Regista e Fotografo",
             metaDescription:        "Luigi Vacchelli, regista e fotografo genovese trapiantato a Roma. Nel mio portfolio troverete una collezione di fotografie e riprese video.",
             welcomeMessage:         `Questo sito richiede l'accesso alla webcam per essere più bello.<br> Non fate i timidi!`,
+            archiveLink:            "archivio",
+            archiveOpen:            "Apri l'archivio",
+            homeLink:               "Torna alla pagina principale",
+            archiveImageLabel:      "Apri {title}",
+            archiveCogLabel:        "Cog",
+            archiveDolphinLabel:    "Delfini",
+            viewerClose:            "Chiudi il contenuto ingrandito",
+            viewerPrevious:         "Opera precedente",
+            viewerNext:             "Opera successiva",
             aboutLink:              "chisono",
             aboutOpen:              "Apri Chi Sono",
             aboutDialog:            "Chi sono Luigi Vacchelli",
+            archiveDialog:          "Archivio del portfolio",
+            archiveViewer:          "Contenuto ingrandito dell'archivio",
             galleryNext:            "Mostra l'immagine successiva",
             colorCycle:             "Cambia il colore dell'elemento grafico",
             carouselName:           "Carosello fotografico",
@@ -188,6 +213,471 @@
             requestWebcamAccess();
         }
     });
+
+    function setupArchive() {
+        if (!archiveTrigger || !archiveView || !mainContainer) return;
+
+        const archiveGrid = document.getElementById('archive-grid');
+        const archiveViewer = document.getElementById('archive-viewer');
+        const archiveViewerMedia = document.getElementById('archive-viewer-media');
+        const archiveViewerClose = document.getElementById('archive-viewer-close');
+        const previousButton = document.getElementById('archive-hit-left');
+        const nextButton = document.getElementById('archive-hit-right');
+        if (!archiveGrid || !archiveViewer || !archiveViewerMedia || !archiveViewerClose ||
+            !previousButton || !nextButton) return;
+
+        const items = [];
+        let currentIndex = -1;
+        let focusBeforeArchive = null;
+        let videosPlayingBeforeArchive = [];
+        let transitionSource = null;
+        let transitionTarget = null;
+
+        const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
+        const getVideoSource = video => {
+            const source = video.querySelector('source');
+            return video.dataset.src || video.getAttribute('src') || source?.dataset.src || source?.getAttribute('src') || '';
+        };
+        const titleForPath = path => {
+            const name = path.split('/').pop().replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+            return name.charAt(0).toUpperCase() + name.slice(1);
+        };
+
+        function addImage(src, hiresSrc, alt, width, height) {
+            if (!src) return;
+            items.push({
+                type: 'image',
+                title: alt || `Image ${items.length + 1}`,
+                preview: src,
+                fullSrc: hiresSrc || src,
+                width: Number(width) || 4,
+                height: Number(height) || 3
+            });
+        }
+
+        function addVideo(video, options = {}) {
+            const variants = options.variants || [{ src: getVideoSource(video), labelKey: null }];
+            if (!variants[0]?.src) return;
+            const mediaTile = video.closest('.media-link');
+            const associatedImage = mediaTile?.matches('.carousel-container') ? null : mediaTile?.querySelector('img');
+            items.push({
+                type: 'video',
+                title: options.title || video.getAttribute('aria-label') || titleForPath(variants[0].src),
+                titleKey: options.titleKey || null,
+                preview: options.preview || video.getAttribute('poster') || associatedImage?.getAttribute('src') || '',
+                variants,
+                width: Number(video.getAttribute('width')) || Number(associatedImage?.getAttribute('width')) || 16,
+                height: Number(video.getAttribute('height')) || Number(associatedImage?.getAttribute('height')) || 9,
+                hasAudio: video.classList.contains('pool-video'),
+                loop: video.loop
+            });
+        }
+
+        function addImageAndGallery(image) {
+            const alt = image.getAttribute('alt') || '';
+            const loresGallery = splitList(image.dataset.gallery);
+            const hiresGallery = splitList(image.dataset.hiresGallery);
+            addImage(image.getAttribute('src'), image.dataset.hiresSrc, alt, image.width, image.height);
+            if (image.getAttribute('src')?.startsWith('pictures/peter/')) return;
+            loresGallery.forEach((src, index) => {
+                addImage(src, hiresGallery[index], `${alt} (${index + 2})`, image.width, image.height);
+            });
+        }
+
+        mainContainer.querySelectorAll('.media-link').forEach(tile => {
+            if (tile.matches('.carousel-container')) return;
+
+            if (tile.matches('.color-blend')) return;
+
+            if (tile.matches('#dolphin-toggle')) {
+                const normalVideo = tile.querySelector('.video-normal');
+                if (normalVideo) addVideo(normalVideo, {
+                    titleKey: 'archiveDolphinLabel',
+                    preview: normalVideo.getAttribute('poster')
+                });
+                return;
+            }
+
+            if (tile.matches('#pool-animation, .interactive-balls-container')) {
+                const image = tile.querySelector('img');
+                if (image) addImageAndGallery(image);
+                return;
+            }
+
+            tile.querySelectorAll('img').forEach(addImageAndGallery);
+            tile.querySelectorAll('video').forEach(video => addVideo(video));
+        });
+
+        const language = getLanguage();
+        const dictionary = translations[language];
+        const archiveImageLabel = dictionary.archiveImageLabel;
+
+        function renderGrid() {
+            archiveGrid.replaceChildren();
+            items.forEach((item, index) => {
+                const entry = document.createElement('div');
+                entry.className = 'archive-entry';
+                entry.setAttribute('role', 'listitem');
+
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'archive-item';
+                button.dataset.archiveIndex = String(index);
+                const title = item.titleKey ? dictionary[item.titleKey] : item.title;
+                button.setAttribute('aria-label', archiveImageLabel.replace('{title}', title));
+
+                if (item.preview) {
+                    const image = document.createElement('img');
+                    image.className = 'archive-thumb archive-visual';
+                    image.src = item.preview;
+                    image.alt = '';
+                    image.loading = 'lazy';
+                    image.decoding = 'async';
+                    image.width = item.width;
+                    image.height = item.height;
+                    button.append(image);
+                } else {
+                    const placeholder = document.createElement('span');
+                    placeholder.className = 'archive-video-placeholder archive-visual';
+                    placeholder.textContent = item.type === 'video' ? 'video' : title;
+                    button.append(placeholder);
+                }
+
+                entry.append(button);
+                archiveGrid.append(entry);
+            });
+        }
+
+        renderGrid();
+
+        fetch(new URL('archive-media.json', document.baseURI))
+            .then(response => {
+                if (!response.ok) throw new Error(`Archive media manifest returned ${response.status}`);
+                return response.json();
+            })
+            .then(manifest => {
+                (manifest.images || []).forEach(asset => {
+                    if (items.some(item => item.type === 'image' &&
+                        (item.fullSrc === asset.fullSrc || (asset.preview && item.preview === asset.preview)))) return;
+                    items.push({
+                        type: 'image',
+                        title: asset.title || titleForPath(asset.fullSrc),
+                        preview: asset.preview || '',
+                        fullSrc: asset.fullSrc,
+                        width: Number(asset.width) || 4,
+                        height: Number(asset.height) || 3
+                    });
+                });
+
+                (manifest.videos || []).forEach(asset => {
+                    const existing = items.find(item => item.type === 'video' &&
+                        item.variants.some(variant => variant.src === asset.src));
+                    if (existing) {
+                        const variant = existing.variants.find(entry => entry.src === asset.src);
+                        variant.fullSrc = asset.fullSrc || asset.src;
+                        if (!existing.preview && asset.preview) existing.preview = asset.preview;
+                        return;
+                    }
+                    items.push({
+                        type: 'video',
+                        title: asset.title || titleForPath(asset.src),
+                        preview: asset.preview || '',
+                        variants: [{ src: asset.src, fullSrc: asset.fullSrc || asset.src, labelKey: null }],
+                        width: Number(asset.width) || 16,
+                        height: Number(asset.height) || 9,
+                        hasAudio: Boolean(asset.hasAudio),
+                        loop: true
+                    });
+                });
+                renderGrid();
+            })
+            .catch(error => console.warn('Portfolio archive media list could not be loaded.', error));
+
+        function archiveIsOpen() {
+            return archiveView.classList.contains('is-open');
+        }
+
+        function viewerIsOpen() {
+            return archiveViewer.classList.contains('is-open');
+        }
+
+        function itemTitle(item) {
+            return item.titleKey ? dictionary[item.titleKey] : item.title;
+        }
+
+        function visualForItem(item) {
+            if (item.type === 'image') {
+                const image = document.createElement('img');
+                image.className = 'archive-viewer-image';
+                const previewSource = item.preview || item.fullSrc;
+                image.src = previewSource;
+                image.alt = item.title;
+                image.width = item.width;
+                image.height = item.height;
+                archiveViewerMedia.append(image);
+
+                if (item.fullSrc && item.fullSrc !== previewSource) {
+                    const fullImage = new Image();
+                    fullImage.decoding = 'async';
+                    fullImage.fetchPriority = 'high';
+                    fullImage.src = item.fullSrc;
+                    fullImage.decode().then(() => {
+                        if (currentIndex !== items.indexOf(item) || !viewerIsOpen()) return;
+                        image.classList.add('is-upgrading');
+                        image.src = fullImage.src;
+                        const decoded = image.decode?.();
+                        if (decoded) decoded.then(
+                            () => image.classList.remove('is-upgrading'),
+                            () => image.classList.remove('is-upgrading')
+                        );
+                        else image.classList.remove('is-upgrading');
+                    }).catch(() => {});
+                }
+                return image;
+            }
+
+            const video = document.createElement('video');
+            video.className = 'archive-viewer-video';
+            video.controls = true;
+            video.playsInline = true;
+            video.preload = 'metadata';
+            video.muted = !item.hasAudio;
+            video.loop = item.loop;
+            video.poster = item.preview;
+            video.setAttribute('aria-label', itemTitle(item));
+            video.src = item.variants[0].fullSrc || item.variants[0].src;
+            archiveViewerMedia.append(video);
+            video.load();
+
+            return video;
+        }
+
+        function renderViewer(index) {
+            currentIndex = (index + items.length) % items.length;
+            const item = items[currentIndex];
+            archiveViewerMedia.replaceChildren();
+            return visualForItem(item);
+        }
+
+        function runSharedTransition(source, update, getTarget) {
+            const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (!source || typeof document.startViewTransition !== 'function' || reduceMotion) {
+                update();
+                return;
+            }
+
+            if (transitionSource) transitionSource.style.viewTransitionName = '';
+            if (transitionTarget) transitionTarget.style.viewTransitionName = '';
+            source.style.viewTransitionName = 'archive-media';
+            transitionSource = source;
+            transitionTarget = null;
+
+            let transition;
+            try {
+                transition = document.startViewTransition(() => {
+                    update();
+                    transitionTarget = getTarget();
+                    if (transitionTarget) transitionTarget.style.viewTransitionName = 'archive-media';
+                });
+            } catch {
+                source.style.viewTransitionName = '';
+                transitionSource = null;
+                update();
+                return;
+            }
+
+            const clearNames = () => {
+                if (transitionSource) transitionSource.style.viewTransitionName = '';
+                if (transitionTarget) transitionTarget.style.viewTransitionName = '';
+                transitionSource = null;
+                transitionTarget = null;
+            };
+            transition.finished.then(clearNames, clearNames);
+        }
+
+        function openViewer(index, source) {
+            const item = items[index];
+            const update = () => {
+                archiveGrid.inert = true;
+                archiveViewer.inert = false;
+                archiveViewer.removeAttribute('inert');
+                archiveViewer.setAttribute('aria-hidden', 'false');
+                archiveViewer.classList.add('is-open');
+                renderViewer(index);
+                const firstControl = archiveViewer.querySelector('.archive-viewer-close');
+                requestAnimationFrame(() => firstControl?.focus({ preventScroll: true }));
+            };
+            const target = () => archiveViewerMedia.querySelector('img, video');
+            if (!item) return;
+            runSharedTransition(source, update, target);
+        }
+
+        function closeViewer() {
+            if (!viewerIsOpen()) return;
+            const source = archiveViewerMedia.querySelector('img, video');
+            const targetButton = archiveGrid.querySelector(`[data-archive-index="${currentIndex}"]`);
+            const target = () => targetButton?.querySelector('.archive-visual');
+            const update = () => {
+                const video = archiveViewerMedia.querySelector('video');
+                video?.pause();
+                archiveViewer.classList.remove('is-open');
+                archiveViewer.setAttribute('aria-hidden', 'true');
+                archiveViewer.inert = true;
+                archiveViewer.setAttribute('inert', '');
+                archiveGrid.inert = false;
+                archiveViewerMedia.replaceChildren();
+                requestAnimationFrame(() => targetButton?.focus({ preventScroll: true }));
+            };
+            runSharedTransition(source, update, target);
+        }
+
+        function navigateViewer(direction) {
+            if (!viewerIsOpen()) return;
+            const source = archiveViewerMedia.querySelector('img, video');
+            const nextIndex = (currentIndex + direction + items.length) % items.length;
+            const update = () => renderViewer(nextIndex);
+            runSharedTransition(source, update, () => archiveViewerMedia.querySelector('img, video'));
+        }
+
+        function openArchive() {
+            if (archiveIsOpen()) return;
+            focusBeforeArchive = document.activeElement;
+            videosPlayingBeforeArchive = Array.from(mainContainer.querySelectorAll('video')).filter(video => !video.paused);
+            mainContainer.querySelectorAll('video').forEach(video => video.pause());
+            mainContainer.inert = true;
+            if (aboutOverlay) aboutOverlay.inert = true;
+            document.querySelector('.site-footer')?.setAttribute('inert', '');
+            archiveView.inert = false;
+            archiveView.removeAttribute('inert');
+            archiveView.setAttribute('aria-hidden', 'false');
+            archiveView.classList.add('is-open');
+            archiveTrigger.classList.add('is-active');
+            archiveTrigger.setAttribute('aria-current', 'page');
+            archiveTrigger.setAttribute('aria-expanded', 'true');
+            document.documentElement.classList.add('archive-active');
+            document.body.classList.add('archive-open');
+            requestAnimationFrame(() => archiveTrigger.focus({ preventScroll: true }));
+        }
+
+        function closeArchive(restoreFocus = true) {
+            if (!archiveIsOpen()) return;
+            archiveView.classList.remove('is-open');
+            archiveView.setAttribute('aria-hidden', 'true');
+            archiveView.inert = true;
+            archiveView.setAttribute('inert', '');
+            mainContainer.inert = false;
+            archiveTrigger.classList.remove('is-active');
+            archiveTrigger.removeAttribute('aria-current');
+            archiveTrigger.setAttribute('aria-expanded', 'false');
+            if (aboutOverlay?.classList.contains('is-open')) aboutOverlay.inert = false;
+            document.querySelector('.site-footer')?.removeAttribute('inert');
+            document.documentElement.classList.remove('archive-active');
+            document.body.classList.remove('archive-open');
+            videosPlayingBeforeArchive.forEach(video => video.play().catch(() => {}));
+            videosPlayingBeforeArchive = [];
+            resumeVisibleAutoplay();
+            if (restoreFocus && focusBeforeArchive instanceof HTMLElement) {
+                focusBeforeArchive.focus({ preventScroll: true });
+            }
+        }
+
+        function leaveArchive() {
+            if (!archiveIsOpen()) return;
+            if (viewerIsOpen()) {
+                archiveViewerMedia.querySelector('video')?.pause();
+                archiveViewer.classList.remove('is-open');
+                archiveViewer.setAttribute('aria-hidden', 'true');
+                archiveViewer.inert = true;
+                archiveViewer.setAttribute('inert', '');
+                archiveGrid.inert = false;
+                archiveViewerMedia.replaceChildren();
+            }
+            closeArchive(false);
+        }
+        archiveGrid.addEventListener('click', event => {
+            const button = event.target.closest('.archive-item');
+            if (!button) return;
+            openViewer(Number(button.dataset.archiveIndex), button.querySelector('.archive-visual'));
+        });
+        archiveTrigger.addEventListener('click', () => {
+            if (!archiveIsOpen()) openArchive();
+            else if (viewerIsOpen()) closeViewer();
+            else closeArchive(false);
+        });
+        homeTrigger?.addEventListener('click', () => {
+            if (archiveIsOpen()) leaveArchive();
+        });
+        archiveViewerClose.addEventListener('click', closeViewer);
+        previousButton.addEventListener('click', () => navigateViewer(-1));
+        nextButton.addEventListener('click', () => navigateViewer(1));
+        let touchStart = null;
+        let suppressTapUntil = 0;
+        let wheelLocked = false;
+        let wheelUnlockTimer;
+        archiveViewer.addEventListener('click', event => {
+            if (!viewerIsOpen() || event.target.closest('button, video') || performance.now() < suppressTapUntil) return;
+            navigateViewer(event.clientX < window.innerWidth / 2 ? -1 : 1);
+        });
+        archiveViewer.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'touch' || event.target.closest('button')) return;
+            const video = event.target.closest('video');
+            if (video && event.clientY > video.getBoundingClientRect().bottom - 44) return;
+            touchStart = { x: event.clientX, y: event.clientY };
+        });
+        archiveViewer.addEventListener('pointerup', event => {
+            if (!touchStart) return;
+            const deltaX = event.clientX - touchStart.x;
+            const deltaY = event.clientY - touchStart.y;
+            touchStart = null;
+            if (Math.abs(deltaX) < 48 || Math.abs(deltaX) < Math.abs(deltaY)) return;
+            suppressTapUntil = performance.now() + 500;
+            navigateViewer(deltaX < 0 ? 1 : -1);
+        });
+        archiveViewer.addEventListener('pointercancel', () => { touchStart = null; });
+        archiveViewer.addEventListener('wheel', event => {
+            if (!viewerIsOpen() || Math.abs(event.deltaX) < 24 || Math.abs(event.deltaX) < Math.abs(event.deltaY)) return;
+            event.preventDefault();
+            if (!wheelLocked) {
+                wheelLocked = true;
+                navigateViewer(event.deltaX > 0 ? 1 : -1);
+            }
+            clearTimeout(wheelUnlockTimer);
+            wheelUnlockTimer = setTimeout(() => { wheelLocked = false; }, 300);
+        }, { passive: false });
+        document.addEventListener('keydown', event => {
+            if (!archiveIsOpen() || aboutOverlay?.classList.contains('is-open')) return;
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                if (viewerIsOpen()) closeViewer();
+                else closeArchive();
+                return;
+            }
+            if (viewerIsOpen() && event.key === 'ArrowLeft') {
+                event.preventDefault();
+                navigateViewer(-1);
+                return;
+            }
+            if (viewerIsOpen() && event.key === 'ArrowRight') {
+                event.preventDefault();
+                navigateViewer(1);
+                return;
+            }
+            if (event.key !== 'Tab') return;
+            const focusable = [...pageHeader.querySelectorAll('button:not([disabled])'),
+                ...archiveView.querySelectorAll('button:not([disabled])')]
+                .filter(element => element.getClientRects().length > 0 && !element.closest('[inert]'));
+            if (!focusable.length) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        });
+    }
     
     function setupImageGallery() {
         galleryImages.forEach(img => {
@@ -519,6 +1009,7 @@
 
     function setupVideoLoading() {
         const videos = Array.from(document.querySelectorAll('main video'));
+        const archiveIsOpen = () => archiveView?.classList.contains('is-open') === true;
         const playAttempts = new WeakSet();
         const startedVideos = new WeakSet();
         const videosAwaitingReadiness = new Set(videos.filter(video =>
@@ -636,7 +1127,7 @@
         function playWhenReady(video) {
             if (video.dataset.inView !== 'true') return;
             if (video.closest('#dolphin-toggle')) return;
-            if (!mainContainer?.classList.contains('visible') || document.hidden || playAttempts.has(video)) return;
+            if (!mainContainer?.classList.contains('visible') || document.hidden || archiveIsOpen() || playAttempts.has(video)) return;
             playAttempts.add(video);
             video.play().catch(error => {
                 playAttempts.delete(video);
@@ -677,17 +1168,19 @@
             }
         });
         document.addEventListener('visibilitychange', () => {
-            if (document.hidden) return;
+            if (document.hidden || archiveIsOpen()) return;
             videos.forEach(video => {
                 if (video.dataset.autoplay === 'true' && video.dataset.inView === 'true') playWhenReady(video);
             });
         });
         document.addEventListener('pointerdown', () => {
+            if (archiveIsOpen()) return;
             videos.forEach(video => {
                 if (video.dataset.autoplay === 'true' && video.dataset.inView === 'true') playWhenReady(video);
             });
         }, { passive: true });
         loadVideo.resumeVisibleAutoplay = () => {
+            if (archiveIsOpen()) return;
             videos.forEach(video => {
                 if (video.dataset.autoplay === 'true' && video.dataset.inView === 'true') playWhenReady(video);
             });
@@ -884,6 +1377,8 @@
         let tiltEnabled = false;
 
         const aboutIsOpen = () => aboutOverlay?.classList.contains('is-open') === true;
+        const archiveIsOpen = () => archiveView?.classList.contains('is-open') === true;
+        const interactionBlocked = () => aboutIsOpen() || archiveIsOpen();
         function applyColorWeights(weights) {
             const [blueShare, redShare, greenShare] = weights;
             red.style.opacity = (blueShare + redShare > 0.0001
@@ -893,7 +1388,7 @@
         };
 
         function chooseNextColor() {
-            if (aboutIsOpen()) return false;
+            if (interactionBlocked()) return false;
             const now = performance.now();
             if (now < nextColorChangeAt) return false;
             const choices = colorTargets.filter(color =>
@@ -925,7 +1420,7 @@
         let pointerGestureTriggered = false;
         let pointerIdleTimer = null;
         window.addEventListener('pointermove', event => {
-            if (event.pointerType === 'touch' || aboutIsOpen()) return;
+            if (event.pointerType === 'touch' || interactionBlocked()) return;
             if (pointerPosition) {
                 pointerTravel += Math.hypot(event.clientX - pointerPosition.x, event.clientY - pointerPosition.y);
                 if (pointerTravel >= settings.pointerThreshold && !pointerGestureTriggered) {
@@ -947,7 +1442,7 @@
         let wheelGestureTriggered = false;
         let wheelIdleTimer = null;
         window.addEventListener('wheel', event => {
-            if (aboutIsOpen()) return;
+            if (interactionBlocked()) return;
             clearTimeout(wheelIdleTimer);
             wheelIdleTimer = setTimeout(() => {
                 wheelTravel = 0;
@@ -993,7 +1488,7 @@
         window.addEventListener('pointercancel', event => finishTouch(event, true), { passive: true });
 
         const handleTilt = event => {
-            if (event.gamma == null || event.beta == null || aboutIsOpen()) return;
+            if (event.gamma == null || event.beta == null || interactionBlocked()) return;
             if (!tiltAnchor) {
                 tiltAnchor = { gamma: event.gamma, beta: event.beta };
                 return;
@@ -1046,12 +1541,12 @@
         }
 
         function playAll() {
-            if (pending || !running || aboutIsOpen()) return;
+            if (pending || !running || interactionBlocked()) return;
             pending = true;
             Promise.all(layers.map(video => video.play()))
                 .then(() => Promise.all(layers.map(waitUntilReady)))
                 .then(() => {
-                    if (!running || aboutIsOpen()) {
+                    if (!running || interactionBlocked()) {
                         layers.forEach(video => video.pause());
                         return;
                     }
@@ -1087,7 +1582,7 @@
         }
 
         function start() {
-            if (running || !tileVisible || aboutIsOpen()) return;
+            if (running || !tileVisible || interactionBlocked()) return;
             running = true;
             playAll();
             requestAnimationFrame(frame);
@@ -1130,15 +1625,20 @@
             start();
         }
 
-        if (aboutOverlay && 'MutationObserver' in window) {
-            new MutationObserver(() => {
+        if ('MutationObserver' in window) {
+            const updatePlayback = () => {
                 if (aboutIsOpen()) {
                     resetToBlue();
+                    stop();
+                } else if (archiveIsOpen()) {
                     stop();
                 } else if (tileVisible) {
                     start();
                 }
-            }).observe(aboutOverlay, { attributes: true, attributeFilter: ['class'] });
+            };
+            const observer = new MutationObserver(updatePlayback);
+            if (aboutOverlay) observer.observe(aboutOverlay, { attributes: true, attributeFilter: ['class'] });
+            if (archiveView) observer.observe(archiveView, { attributes: true, attributeFilter: ['class'] });
         }
     }
     
@@ -1738,11 +2238,12 @@
         setupPoolAnimation();
         setupInteractiveBalls();
         setupColorBlend(prepareVideo);
+        setupArchive();
         trackCriticalContent(prepareVideo);
         const allCarousels = document.querySelectorAll('.carousel-container');
         allCarousels.forEach(setupInfiniteCarousel);
         setupFooterObserver();
-        if (aboutTrigger)    aboutTrigger.addEventListener('click', openOverlay);
+        if (aboutTrigger) aboutTrigger.addEventListener('click', openOverlay);
         if (aboutBackground) aboutBackground.addEventListener('click', closeOverlay);
         document.addEventListener('keydown', (event) => {
             if (!aboutOverlay?.classList.contains('is-open')) return;
