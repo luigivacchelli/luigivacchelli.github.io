@@ -631,6 +631,17 @@ body.archive-open .site-footer {
     animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 0.28s;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+::view-transition-old(archive-media),
+::view-transition-new(archive-media) {
+    object-fit: cover;
+}
+
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(archive-media) {
         animation-duration: 0.01ms;

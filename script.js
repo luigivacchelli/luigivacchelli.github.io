@@ -234,6 +234,7 @@
         let videosPlayingBeforeArchive = [];
         let transitionSource = null;
         let transitionTarget = null;
+        let transitionAnchor = null;
 
         const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
         const getVideoSource = video => {
@@ -245,7 +246,7 @@
             return name.charAt(0).toUpperCase() + name.slice(1);
         };
 
-        function addImage(src, hiresSrc, alt, width, height) {
+        function addImage(src, hiresSrc, alt, width, height, homeElement = null) {
             if (!src) return;
             items.push({
                 type: 'image',
@@ -253,7 +254,8 @@
                 preview: src,
                 fullSrc: hiresSrc || src,
                 width: Number(width) || 4,
-                height: Number(height) || 3
+                height: Number(height) || 3,
+                homeElement
             });
         }
 
@@ -271,7 +273,8 @@
                 width: Number(video.getAttribute('width')) || Number(associatedImage?.getAttribute('width')) || 16,
                 height: Number(video.getAttribute('height')) || Number(associatedImage?.getAttribute('height')) || 9,
                 hasAudio: video.classList.contains('pool-video'),
-                loop: video.loop
+                loop: video.loop,
+                homeElement: options.homeElement || video
             });
         }
 
@@ -279,7 +282,7 @@
             const alt = image.getAttribute('alt') || '';
             const loresGallery = splitList(image.dataset.gallery);
             const hiresGallery = splitList(image.dataset.hiresGallery);
-            addImage(image.getAttribute('src'), image.dataset.hiresSrc, alt, image.width, image.height);
+            addImage(image.getAttribute('src'), image.dataset.hiresSrc, alt, image.width, image.height, image);
             if (image.getAttribute('src')?.startsWith('pictures/peter/')) return;
             loresGallery.forEach((src, index) => {
                 addImage(src, hiresGallery[index], `${alt} (${index + 2})`, image.width, image.height);
@@ -295,7 +298,8 @@
                 const normalVideo = tile.querySelector('.video-normal');
                 if (normalVideo) addVideo(normalVideo, {
                     titleKey: 'archiveDolphinLabel',
-                    preview: normalVideo.getAttribute('poster')
+                    preview: normalVideo.getAttribute('poster'),
+                    homeElement: tile
                 });
                 return;
             }
@@ -315,10 +319,27 @@
         const archiveImageLabel = dictionary.archiveImageLabel;
 
         function renderGrid() {
-            archiveGrid.replaceChildren();
             items.forEach((item, index) => {
-                const entry = document.createElement('div');
+                let entry = archiveGrid.querySelector(`.archive-entry[data-archive-index="${index}"]`);
+                if (entry) {
+                    if (item.preview && !entry.querySelector('.archive-thumb')) {
+                        const button = entry.querySelector('.archive-item');
+                        const image = document.createElement('img');
+                        image.className = 'archive-thumb archive-visual';
+                        image.src = item.preview;
+                        image.alt = '';
+                        image.loading = 'lazy';
+                        image.decoding = 'async';
+                        image.width = item.width;
+                        image.height = item.height;
+                        button.replaceChildren(image);
+                    }
+                    return;
+                }
+
+                entry = document.createElement('div');
                 entry.className = 'archive-entry';
+                entry.dataset.archiveIndex = String(index);
                 entry.setAttribute('role', 'listitem');
 
                 const button = document.createElement('button');
@@ -391,6 +412,11 @@
                         loop: true
                     });
                 });
+                const colorBlend = mainContainer.querySelector('.color-blend');
+                const colorBlendVideo = colorBlend?.querySelector('video');
+                const colorBlendItem = items.find(item => item.type === 'video' &&
+                    item.preview && item.preview === colorBlendVideo?.getAttribute('poster'));
+                if (colorBlendItem) colorBlendItem.homeElement = colorBlend;
                 renderGrid();
             })
             .catch(error => console.warn('Portfolio archive media list could not be loaded.', error));
@@ -401,6 +427,87 @@
 
         function viewerIsOpen() {
             return archiveViewer.classList.contains('is-open');
+        }
+
+        function normalizedUrl(path) {
+            if (!path) return '';
+            try {
+                return new URL(path, document.baseURI).href;
+            } catch {
+                return '';
+            }
+        }
+
+        function itemMatchesHomeElement(item) {
+            const element = item.homeElement;
+            if (!element) return false;
+            if (element.id === 'dolphin-toggle' && element.classList.contains('is-pixelated')) return false;
+
+            const media = [
+                ...(element.matches('img, video') ? [element] : []),
+                ...element.querySelectorAll('img, video')
+            ];
+            if (item.type === 'image') {
+                const expected = new Set([item.preview, item.fullSrc].map(normalizedUrl).filter(Boolean));
+                return media.some(node => node instanceof HTMLImageElement &&
+                    [node.currentSrc, node.src].some(source => expected.has(normalizedUrl(source))));
+            }
+
+            const expected = new Set(item.variants.flatMap(variant => [variant.src, variant.fullSrc])
+                .map(normalizedUrl).filter(Boolean));
+            const preview = normalizedUrl(item.preview);
+            return media.some(node => node instanceof HTMLVideoElement && (
+                expected.has(normalizedUrl(getVideoSource(node))) ||
+                (preview && normalizedUrl(node.poster) === preview)
+            ));
+        }
+
+        function fullyVisible(element) {
+            if (!element || !element.isConnected) return false;
+            const rect = element.getBoundingClientRect();
+            const headerBottom = pageHeader?.getBoundingClientRect().bottom || 0;
+            const style = getComputedStyle(element);
+            return style.display !== 'none' && style.visibility !== 'hidden' &&
+                Number(style.opacity) > 0.05 && rect.width > 0 && rect.height > 0 &&
+                rect.left >= 0 && rect.right <= window.innerWidth &&
+                rect.top >= headerBottom && rect.bottom <= window.innerHeight;
+        }
+
+        function visibleArchiveVisual(entry) {
+            const visual = entry?.querySelector('.archive-visual');
+            if (!visual) return false;
+            const rect = visual.getBoundingClientRect();
+            const gridRect = archiveGrid.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 &&
+                rect.left >= gridRect.left && rect.right <= gridRect.right &&
+                rect.top >= gridRect.top && rect.bottom <= gridRect.bottom &&
+                rect.top >= (pageHeader?.getBoundingClientRect().bottom || 0) &&
+                rect.bottom <= window.innerHeight;
+        }
+
+        function findTransitionAnchor() {
+            const centerX = window.innerWidth / 2;
+            const centerY = ((pageHeader?.getBoundingClientRect().bottom || 0) + window.innerHeight) / 2;
+            return items.map((item, index) => ({
+                item,
+                index,
+                entry: archiveGrid.querySelector(`.archive-entry[data-archive-index="${index}"]`)
+            }))
+                .filter(candidate => candidate.entry && itemMatchesHomeElement(candidate.item) &&
+                    fullyVisible(candidate.item.homeElement))
+                .sort((a, b) => {
+                    const rectA = a.item.homeElement.getBoundingClientRect();
+                    const rectB = b.item.homeElement.getBoundingClientRect();
+                    const distanceA = Math.hypot(rectA.x + rectA.width / 2 - centerX, rectA.y + rectA.height / 2 - centerY);
+                    const distanceB = Math.hypot(rectB.x + rectB.width / 2 - centerX, rectB.y + rectB.height / 2 - centerY);
+                    return distanceA - distanceB;
+                })[0] || null;
+        }
+
+        function restoreArchiveOrder() {
+            Array.from(archiveGrid.children)
+                .sort((a, b) => Number(a.dataset.archiveIndex) - Number(b.dataset.archiveIndex))
+                .forEach(entry => archiveGrid.append(entry));
         }
 
         function itemTitle(item) {
@@ -474,25 +581,28 @@
             transitionSource = source;
             transitionTarget = null;
 
+            let nextTarget = null;
             let transition;
             try {
                 transition = document.startViewTransition(() => {
+                    source.style.viewTransitionName = '';
                     update();
-                    transitionTarget = getTarget();
-                    if (transitionTarget) transitionTarget.style.viewTransitionName = 'archive-media';
+                    nextTarget = getTarget();
+                    transitionTarget = nextTarget;
+                    if (nextTarget) nextTarget.style.viewTransitionName = 'archive-media';
                 });
             } catch {
                 source.style.viewTransitionName = '';
-                transitionSource = null;
+                if (transitionSource === source) transitionSource = null;
                 update();
                 return;
             }
 
             const clearNames = () => {
-                if (transitionSource) transitionSource.style.viewTransitionName = '';
-                if (transitionTarget) transitionTarget.style.viewTransitionName = '';
-                transitionSource = null;
-                transitionTarget = null;
+                source.style.viewTransitionName = '';
+                if (nextTarget) nextTarget.style.viewTransitionName = '';
+                if (transitionSource === source) transitionSource = null;
+                if (transitionTarget === nextTarget) transitionTarget = null;
             };
             transition.finished.then(clearNames, clearNames);
         }
@@ -543,22 +653,36 @@
 
         function openArchive() {
             if (archiveIsOpen()) return;
-            focusBeforeArchive = document.activeElement;
-            videosPlayingBeforeArchive = Array.from(mainContainer.querySelectorAll('video')).filter(video => !video.paused);
-            mainContainer.querySelectorAll('video').forEach(video => video.pause());
-            mainContainer.inert = true;
-            if (aboutOverlay) aboutOverlay.inert = true;
-            document.querySelector('.site-footer')?.setAttribute('inert', '');
-            archiveView.inert = false;
-            archiveView.removeAttribute('inert');
-            archiveView.setAttribute('aria-hidden', 'false');
-            archiveView.classList.add('is-open');
-            archiveTrigger.classList.add('is-active');
-            archiveTrigger.setAttribute('aria-current', 'page');
-            archiveTrigger.setAttribute('aria-expanded', 'true');
-            document.documentElement.classList.add('archive-active');
-            document.body.classList.add('archive-open');
-            requestAnimationFrame(() => archiveTrigger.focus({ preventScroll: true }));
+            const anchor = findTransitionAnchor();
+            transitionAnchor = anchor;
+            if (anchor && archiveGrid.firstElementChild !== anchor.entry) {
+                archiveGrid.prepend(anchor.entry);
+            }
+
+            const update = () => {
+                focusBeforeArchive = document.activeElement;
+                videosPlayingBeforeArchive = Array.from(mainContainer.querySelectorAll('video')).filter(video => !video.paused);
+                mainContainer.querySelectorAll('video').forEach(video => video.pause());
+                mainContainer.inert = true;
+                if (aboutOverlay) aboutOverlay.inert = true;
+                document.querySelector('.site-footer')?.setAttribute('inert', '');
+                archiveView.inert = false;
+                archiveView.removeAttribute('inert');
+                archiveView.setAttribute('aria-hidden', 'false');
+                archiveView.classList.add('is-open');
+                archiveTrigger.classList.add('is-active');
+                archiveTrigger.setAttribute('aria-current', 'page');
+                archiveTrigger.setAttribute('aria-expanded', 'true');
+                document.documentElement.classList.add('archive-active');
+                document.body.classList.add('archive-open');
+                requestAnimationFrame(() => archiveTrigger.focus({ preventScroll: true }));
+            };
+
+            runSharedTransition(
+                anchor?.item.homeElement,
+                update,
+                () => anchor?.entry.querySelector('.archive-visual')
+            );
         }
 
         function closeArchive(restoreFocus = true) {
@@ -585,16 +709,26 @@
 
         function leaveArchive() {
             if (!archiveIsOpen()) return;
-            if (viewerIsOpen()) {
-                archiveViewerMedia.querySelector('video')?.pause();
-                archiveViewer.classList.remove('is-open');
-                archiveViewer.setAttribute('aria-hidden', 'true');
-                archiveViewer.inert = true;
-                archiveViewer.setAttribute('inert', '');
-                archiveGrid.inert = false;
-                archiveViewerMedia.replaceChildren();
-            }
-            closeArchive(false);
+            const hasVisibleAnchor = !viewerIsOpen() && transitionAnchor &&
+                visibleArchiveVisual(transitionAnchor.entry);
+            const anchor = hasVisibleAnchor ? transitionAnchor : null;
+            const source = anchor?.entry.querySelector('.archive-visual');
+            const update = () => {
+                if (viewerIsOpen()) {
+                    archiveViewerMedia.querySelector('video')?.pause();
+                    archiveViewer.classList.remove('is-open');
+                    archiveViewer.setAttribute('aria-hidden', 'true');
+                    archiveViewer.inert = true;
+                    archiveViewer.setAttribute('inert', '');
+                    archiveGrid.inert = false;
+                    archiveViewerMedia.replaceChildren();
+                }
+                closeArchive(false);
+                restoreArchiveOrder();
+                transitionAnchor = null;
+            };
+
+            runSharedTransition(source, update, () => anchor?.item.homeElement);
         }
         archiveGrid.addEventListener('click', event => {
             const button = event.target.closest('.archive-item');
@@ -649,7 +783,7 @@
             if (event.key === 'Escape') {
                 event.preventDefault();
                 if (viewerIsOpen()) closeViewer();
-                else closeArchive();
+                else leaveArchive();
                 return;
             }
             if (viewerIsOpen() && event.key === 'ArrowLeft') {
