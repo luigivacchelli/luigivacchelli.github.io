@@ -232,8 +232,6 @@
         let currentIndex = -1;
         let focusBeforeArchive = null;
         let videosPlayingBeforeArchive = [];
-        let transitionSource = null;
-        let transitionTarget = null;
 
         const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
         const getVideoSource = video => {
@@ -574,6 +572,8 @@
             video.muted = !item.hasAudio;
             video.loop = item.loop;
             video.poster = item.preview;
+            video.width = item.width;
+            video.height = item.height;
             video.setAttribute('aria-label', itemTitle(item));
             video.src = item.variants[0].fullSrc || item.variants[0].src;
             archiveViewerMedia.append(video);
@@ -685,9 +685,8 @@
                 return;
             }
 
-            const scale = Math.min(targetRect.width / sourceRect.width, targetRect.height / sourceRect.height);
-            const endX = targetRect.left + (targetRect.width - sourceRect.width * scale) / 2;
-            const endY = targetRect.top + (targetRect.height - sourceRect.height * scale) / 2;
+            const endX = targetRect.left;
+            const endY = targetRect.top;
             const duration = 400;
             let finished = false;
             let finishTimer;
@@ -709,18 +708,19 @@
                     { duration: 100, delay: duration - 100, easing: 'ease-out', fill: 'both' }
                 );
                 movement = proxy.animate([
-                    { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1, offset: 0 },
-                    { transform: `translate3d(${endX - sourceRect.left}px, ${endY - sourceRect.top}px, 0) scale(${scale})`, opacity: 1, offset: 0.78 },
-                    { transform: `translate3d(${endX - sourceRect.left}px, ${endY - sourceRect.top}px, 0) scale(${scale})`, opacity: 0, offset: 1 }
+                    { left: `${sourceRect.left}px`, top: `${sourceRect.top}px`, width: `${sourceRect.width}px`, height: `${sourceRect.height}px`, opacity: 1, offset: 0 },
+                    { left: `${endX}px`, top: `${endY}px`, width: `${targetRect.width}px`, height: `${targetRect.height}px`, opacity: 1, offset: 0.78 },
+                    { left: `${endX}px`, top: `${endY}px`, width: `${targetRect.width}px`, height: `${targetRect.height}px`, opacity: 0, offset: 1 }
                 ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
                 movement.finished.then(finish, finish);
                 finishTimer = setTimeout(finish, duration + 180);
                 return;
             }
 
-            proxy.style.setProperty('--archive-x', `${endX - sourceRect.left}px`);
-            proxy.style.setProperty('--archive-y', `${endY - sourceRect.top}px`);
-            proxy.style.setProperty('--archive-scale', String(scale));
+            proxy.style.setProperty('--archive-end-left', `${endX}px`);
+            proxy.style.setProperty('--archive-end-top', `${endY}px`);
+            proxy.style.setProperty('--archive-end-width', `${targetRect.width}px`);
+            proxy.style.setProperty('--archive-end-height', `${targetRect.height}px`);
             proxy.style.setProperty('--archive-duration', `${duration}ms`);
             proxy.addEventListener('animationend', finish, { once: true });
             proxy.classList.add('is-moving');
@@ -734,43 +734,7 @@
                 options.onFinish?.();
                 return;
             }
-            if (options.forceFallback || typeof document.startViewTransition !== 'function') {
-                runFallbackSharedTransition(source, update, getTarget, options.onFinish);
-                return;
-            }
-
-            if (transitionSource) transitionSource.style.viewTransitionName = '';
-            if (transitionTarget) transitionTarget.style.viewTransitionName = '';
-            source.style.viewTransitionName = 'archive-media';
-            transitionSource = source;
-            transitionTarget = null;
-
-            let nextTarget = null;
-            let transition;
-            try {
-                transition = document.startViewTransition(() => {
-                    source.style.viewTransitionName = '';
-                    update();
-                    nextTarget = getTarget();
-                    transitionTarget = nextTarget;
-                    if (nextTarget) nextTarget.style.viewTransitionName = 'archive-media';
-                });
-            } catch {
-                source.style.viewTransitionName = '';
-                if (transitionSource === source) transitionSource = null;
-                update();
-                options.onFinish?.();
-                return;
-            }
-
-            const clearNames = () => {
-                source.style.viewTransitionName = '';
-                if (nextTarget) nextTarget.style.viewTransitionName = '';
-                if (transitionSource === source) transitionSource = null;
-                if (transitionTarget === nextTarget) transitionTarget = null;
-                options.onFinish?.();
-            };
-            transition.finished.then(clearNames, clearNames);
+            runFallbackSharedTransition(source, update, getTarget, options.onFinish);
         }
 
         function openViewer(index, source) {
@@ -854,8 +818,7 @@
             runSharedTransition(
                 anchor?.item.homeElement,
                 update,
-                () => anchor?.entry.querySelector('.archive-visual'),
-                { forceFallback: true }
+                () => anchor?.entry.querySelector('.archive-visual')
             );
         }
 
@@ -905,7 +868,6 @@
             };
 
             runSharedTransition(source, update, () => anchor?.item.homeElement, {
-                forceFallback: true,
                 onFinish: resumeArchiveMedia
             });
         }

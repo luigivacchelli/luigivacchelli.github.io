@@ -471,6 +471,10 @@ body.archive-viewer-open .archive-view {
     z-index: var(--z-overlay);
 }
 
+body.archive-viewer-open .archive-transition-proxy {
+    z-index: calc(var(--z-overlay) + 1);
+}
+
 .archive-icon-button {
     appearance: none;
     border: 0;
@@ -555,14 +559,14 @@ body.archive-viewer-open .archive-view {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.22s ease, visibility 0s linear 0.22s;
+    transition: opacity 0.38s ease, visibility 0s linear 0.38s;
 }
 
 .archive-viewer.is-open {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: opacity 0.22s ease, visibility 0s linear 0s;
+    transition: opacity 0.38s ease, visibility 0s linear 0s;
 }
 
 .archive-viewer-content {
@@ -636,30 +640,13 @@ body.archive-viewer-open .archive-view {
     outline-offset: -4px;
 }
 
-::view-transition-group(archive-media) {
-    animation-duration: 0.4s;
-    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-::view-transition-old(root),
-::view-transition-new(root) {
-    animation-duration: 0.28s;
-    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-::view-transition-old(archive-media),
-::view-transition-new(archive-media) {
-    object-fit: cover;
-}
-
 .archive-transition-proxy {
     position: fixed;
     z-index: calc(var(--z-archive) + 1);
     overflow: hidden;
     pointer-events: none;
-    transform-origin: top left;
     contain: paint;
-    will-change: transform, opacity;
+    will-change: left, top, width, height, opacity;
 }
 
 .archive-transition-proxy.is-moving {
@@ -668,11 +655,13 @@ body.archive-viewer-open .archive-view {
 
 @keyframes archive-media-flight {
     0% {
-        transform: translate3d(0, 0, 0) scale(1);
         opacity: 1;
     }
     78%, 100% {
-        transform: translate3d(var(--archive-x), var(--archive-y), 0) scale(var(--archive-scale));
+        left: var(--archive-end-left);
+        top: var(--archive-end-top);
+        width: var(--archive-end-width);
+        height: var(--archive-end-height);
     }
     100% {
         opacity: 0;
@@ -685,12 +674,6 @@ body.archive-viewer-open .archive-view {
     width: 100%;
     height: 100%;
     object-fit: cover;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    ::view-transition-group(archive-media) {
-        animation-duration: 0.01ms;
-    }
 }
 
 /* Future About layout option: divider and project-link styles can return if that section is added to index.html. */
