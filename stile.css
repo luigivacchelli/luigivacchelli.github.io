@@ -463,6 +463,10 @@ body.archive-open .site-footer {
     transition: opacity 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 0s;
 }
 
+body.archive-shared-transitioning .archive-view {
+    transition: none !important;
+}
+
 body.archive-viewer-open .archive-view {
     z-index: var(--z-overlay);
 }
@@ -658,7 +662,25 @@ body.archive-viewer-open .archive-view {
     will-change: transform, opacity;
 }
 
-.archive-transition-proxy img {
+.archive-transition-proxy.is-moving {
+    animation: archive-media-flight var(--archive-duration) cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+
+@keyframes archive-media-flight {
+    0% {
+        transform: translate3d(0, 0, 0) scale(1);
+        opacity: 1;
+    }
+    78%, 100% {
+        transform: translate3d(var(--archive-x), var(--archive-y), 0) scale(var(--archive-scale));
+    }
+    100% {
+        opacity: 0;
+    }
+}
+
+.archive-transition-proxy img,
+.archive-transition-proxy canvas {
     display: block;
     width: 100%;
     height: 100%;

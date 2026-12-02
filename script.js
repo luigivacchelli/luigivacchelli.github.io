@@ -234,7 +234,6 @@
         let videosPlayingBeforeArchive = [];
         let transitionSource = null;
         let transitionTarget = null;
-        let transitionAnchor = null;
 
         const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
         const getVideoSource = video => {
@@ -514,6 +513,24 @@
                 .forEach(entry => archiveGrid.append(entry));
         }
 
+        function findVisibleArchiveAnchor() {
+            const centerX = window.innerWidth / 2;
+            const centerY = ((pageHeader?.getBoundingClientRect().bottom || 0) + window.innerHeight) / 2;
+            return items.map((item, index) => ({
+                item,
+                entry: archiveGrid.querySelector(`.archive-entry[data-archive-index="${index}"]`)
+            }))
+                .filter(candidate => candidate.item.homeElement && candidate.entry &&
+                    visibleArchiveVisual(candidate.entry) && itemMatchesHomeElement(candidate.item))
+                .sort((a, b) => {
+                    const rectA = a.entry.querySelector('.archive-visual').getBoundingClientRect();
+                    const rectB = b.entry.querySelector('.archive-visual').getBoundingClientRect();
+                    const distanceA = Math.hypot(rectA.x + rectA.width / 2 - centerX, rectA.y + rectA.height / 2 - centerY);
+                    const distanceB = Math.hypot(rectB.x + rectB.width / 2 - centerX, rectB.y + rectB.height / 2 - centerY);
+                    return distanceA - distanceB;
+                })[0] || null;
+        }
+
         function itemTitle(item) {
             return item.titleKey ? dictionary[item.titleKey] : item.title;
         }
@@ -587,25 +604,37 @@
             if (!visual) return null;
 
             let imageSource = '';
-            if (visual instanceof HTMLImageElement) {
-                imageSource = visual.currentSrc || visual.src;
-            } else if (visual instanceof HTMLVideoElement) {
-                if (visual.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && visual.videoWidth) {
-                    try {
-                        const canvas = document.createElement('canvas');
-                        const scale = Math.min(1, 640 / Math.max(visual.videoWidth, visual.videoHeight));
-                        canvas.width = Math.max(1, Math.round(visual.videoWidth * scale));
-                        canvas.height = Math.max(1, Math.round(visual.videoHeight * scale));
-                        canvas.getContext('2d')?.drawImage(visual, 0, 0, canvas.width, canvas.height);
-                        imageSource = canvas.toDataURL('image/webp', 0.84);
-                    } catch {
-                        imageSource = visual.poster;
-                    }
-                } else {
-                    imageSource = visual.poster;
+            let snapshotCanvas = null;
+            const dimensions = visual instanceof HTMLImageElement
+                ? [visual.naturalWidth, visual.naturalHeight]
+                : visual instanceof HTMLVideoElement && visual.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+                    ? [visual.videoWidth, visual.videoHeight]
+                    : [0, 0];
+            if (dimensions[0] > 0 && dimensions[1] > 0) {
+                try {
+                    const scale = Math.min(1, 640 / Math.max(...dimensions));
+                    snapshotCanvas = document.createElement('canvas');
+                    snapshotCanvas.width = Math.max(1, Math.round(dimensions[0] * scale));
+                    snapshotCanvas.height = Math.max(1, Math.round(dimensions[1] * scale));
+                    snapshotCanvas.getContext('2d')?.drawImage(
+                        visual,
+                        0,
+                        0,
+                        snapshotCanvas.width,
+                        snapshotCanvas.height
+                    );
+                    snapshotCanvas.style.objectFit = getComputedStyle(visual).objectFit || 'cover';
+                } catch {
+                    snapshotCanvas = null;
                 }
             }
-            if (!imageSource) return null;
+
+            if (visual instanceof HTMLImageElement) {
+                if (!snapshotCanvas) imageSource = visual.currentSrc || visual.src;
+            } else if (visual instanceof HTMLVideoElement) {
+                if (!snapshotCanvas) imageSource = visual.poster;
+            }
+            if (!snapshotCanvas && !imageSource) return null;
 
             const proxy = document.createElement('div');
             proxy.className = 'archive-transition-proxy';
@@ -615,12 +644,16 @@
             proxy.style.width = `${rect.width}px`;
             proxy.style.height = `${rect.height}px`;
 
-            const image = document.createElement('img');
-            image.src = imageSource;
-            image.alt = '';
-            image.draggable = false;
-            image.style.objectFit = getComputedStyle(visual).objectFit || 'cover';
-            proxy.append(image);
+            if (snapshotCanvas) {
+                proxy.append(snapshotCanvas);
+            } else {
+                const image = document.createElement('img');
+                image.src = imageSource;
+                image.alt = '';
+                image.draggable = false;
+                image.style.objectFit = getComputedStyle(visual).objectFit || 'cover';
+                proxy.append(image);
+            }
             return { proxy, rect };
         }
 
@@ -634,10 +667,12 @@
 
             const { proxy, rect: sourceRect } = snapshot;
             document.body.append(proxy);
+            document.body.classList.add('archive-shared-transitioning');
             update();
             const target = getTarget();
             if (!target) {
                 proxy.remove();
+                document.body.classList.remove('archive-shared-transitioning');
                 onFinish?.();
                 return;
             }
@@ -645,6 +680,7 @@
             const targetRect = target.getBoundingClientRect();
             if (!targetRect.width || !targetRect.height) {
                 proxy.remove();
+                document.body.classList.remove('archive-shared-transitioning');
                 onFinish?.();
                 return;
             }
@@ -653,25 +689,42 @@
             const endX = targetRect.left + (targetRect.width - sourceRect.width * scale) / 2;
             const endY = targetRect.top + (targetRect.height - sourceRect.height * scale) / 2;
             const duration = 400;
-            const reveal = target.animate(
-                [{ opacity: 0 }, { opacity: 1 }],
-                { duration: 100, delay: duration - 100, easing: 'ease-out', fill: 'both' }
-            );
-            const movement = proxy.animate([
-                { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1, offset: 0 },
-                { transform: `translate3d(${endX - sourceRect.left}px, ${endY - sourceRect.top}px, 0) scale(${scale})`, opacity: 1, offset: 0.78 },
-                { transform: `translate3d(${endX - sourceRect.left}px, ${endY - sourceRect.top}px, 0) scale(${scale})`, opacity: 0, offset: 1 }
-            ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
+            let finished = false;
+            let finishTimer;
+            let reveal;
+            let movement;
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                clearTimeout(finishTimer);
+                reveal?.cancel();
+                movement?.cancel();
+                proxy.remove();
+                document.body.classList.remove('archive-shared-transitioning');
+                onFinish?.();
+            };
+            if (typeof proxy.animate === 'function') {
+                reveal = target.animate(
+                    [{ opacity: 0 }, { opacity: 1 }],
+                    { duration: 100, delay: duration - 100, easing: 'ease-out', fill: 'both' }
+                );
+                movement = proxy.animate([
+                    { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1, offset: 0 },
+                    { transform: `translate3d(${endX - sourceRect.left}px, ${endY - sourceRect.top}px, 0) scale(${scale})`, opacity: 1, offset: 0.78 },
+                    { transform: `translate3d(${endX - sourceRect.left}px, ${endY - sourceRect.top}px, 0) scale(${scale})`, opacity: 0, offset: 1 }
+                ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
+                movement.finished.then(finish, finish);
+                finishTimer = setTimeout(finish, duration + 180);
+                return;
+            }
 
-            movement.finished.then(() => {
-                reveal.cancel();
-                proxy.remove();
-                onFinish?.();
-            }, () => {
-                reveal.cancel();
-                proxy.remove();
-                onFinish?.();
-            });
+            proxy.style.setProperty('--archive-x', `${endX - sourceRect.left}px`);
+            proxy.style.setProperty('--archive-y', `${endY - sourceRect.top}px`);
+            proxy.style.setProperty('--archive-scale', String(scale));
+            proxy.style.setProperty('--archive-duration', `${duration}ms`);
+            proxy.addEventListener('animationend', finish, { once: true });
+            proxy.classList.add('is-moving');
+            setTimeout(finish, duration + 180);
         }
 
         function runSharedTransition(source, update, getTarget, options = {}) {
@@ -769,7 +822,6 @@
         function openArchive() {
             if (archiveIsOpen()) return;
             const anchor = findTransitionAnchor();
-            transitionAnchor = anchor;
             if (anchor && archiveGrid.firstElementChild !== anchor.entry) {
                 archiveGrid.prepend(anchor.entry);
             }
@@ -778,6 +830,7 @@
                 anchorImage.loading = 'eager';
                 anchorImage.fetchPriority = 'high';
             }
+            archiveGrid.scrollTop = 0;
 
             const update = () => {
                 focusBeforeArchive = document.activeElement;
@@ -834,9 +887,7 @@
 
         function leaveArchive() {
             if (!archiveIsOpen()) return;
-            const hasVisibleAnchor = !viewerIsOpen() && transitionAnchor &&
-                visibleArchiveVisual(transitionAnchor.entry);
-            const anchor = hasVisibleAnchor ? transitionAnchor : null;
+            const anchor = !viewerIsOpen() ? findVisibleArchiveAnchor() : null;
             const source = anchor?.entry.querySelector('.archive-visual');
             const update = () => {
                 if (viewerIsOpen()) {
@@ -851,7 +902,6 @@
                 }
                 closeArchive(false, true);
                 restoreArchiveOrder();
-                transitionAnchor = null;
             };
 
             runSharedTransition(source, update, () => anchor?.item.homeElement, {
