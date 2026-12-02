@@ -475,20 +475,6 @@ body.archive-viewer-open .archive-transition-proxy {
     z-index: calc(var(--z-overlay) + 1);
 }
 
-.archive-icon-button {
-    appearance: none;
-    border: 0;
-    padding: 0;
-    color: inherit;
-    background: transparent;
-    font: inherit;
-    cursor: pointer;
-}
-
-.archive-icon-button:hover {
-    color: var(--color-hover);
-}
-
 .archive-grid {
     flex: 1;
     min-height: 0;
@@ -520,7 +506,6 @@ body.archive-viewer-open .archive-transition-proxy {
 }
 
 .archive-item:focus-visible,
-.archive-icon-button:focus-visible,
 .archive-hit-area:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 3px;
@@ -601,23 +586,6 @@ body.archive-viewer-open .archive-transition-proxy {
 
 .archive-viewer-image.is-upgrading {
     opacity: 0.7;
-}
-
-.archive-icon-button {
-    position: absolute;
-    z-index: 3;
-    display: grid;
-    width: 2.75rem;
-    height: 2.75rem;
-    place-items: center;
-    font-family: sans-serif;
-    font-size: 1.5rem;
-    line-height: 1;
-}
-
-.archive-viewer-close {
-    top: 2.35rem;
-    right: 0.65rem;
 }
 
 .archive-hit-area {
@@ -943,7 +911,6 @@ body.easter-egg-active .about-toggle {
   .archive-grid { padding-top: 0.25rem; }
   .archive-viewer-content { padding: 0; }
   .archive-hit-area { width: 18vw; bottom: 4.5rem; }
-  .archive-icon-button { width: 2.25rem; height: 2.25rem; font-size: 1.25rem; }
 
     .container.mobile-stacked > .column:not(.mobile-column) {
         display: none;

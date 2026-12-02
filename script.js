@@ -42,7 +42,6 @@
             archiveImageLabel:      "Open {title}",
             archiveCogLabel:        "Cog",
             archiveDolphinLabel:    "Dolphins",
-            viewerClose:            "Close enlarged media",
             viewerPrevious:         "Previous work",
             viewerNext:             "Next work",
             aboutLink:              "whoami",
@@ -72,7 +71,6 @@
             archiveImageLabel:      "Apri {title}",
             archiveCogLabel:        "Cog",
             archiveDolphinLabel:    "Delfini",
-            viewerClose:            "Chiudi il contenuto ingrandito",
             viewerPrevious:         "Opera precedente",
             viewerNext:             "Opera successiva",
             aboutLink:              "chisono",
@@ -222,16 +220,15 @@
         const archiveGrid = document.getElementById('archive-grid');
         const archiveViewer = document.getElementById('archive-viewer');
         const archiveViewerMedia = document.getElementById('archive-viewer-media');
-        const archiveViewerClose = document.getElementById('archive-viewer-close');
         const previousButton = document.getElementById('archive-hit-left');
         const nextButton = document.getElementById('archive-hit-right');
-        if (!archiveGrid || !archiveViewer || !archiveViewerMedia || !archiveViewerClose ||
-            !previousButton || !nextButton) return;
+        if (!archiveGrid || !archiveViewer || !archiveViewerMedia || !previousButton || !nextButton) return;
 
         const items = [];
         let currentIndex = -1;
         let focusBeforeArchive = null;
         let videosPlayingBeforeArchive = [];
+        let viewerClosePending = false;
 
         const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
         const getVideoSource = video => {
@@ -484,6 +481,51 @@
                 rect.top >= gridRect.top && rect.bottom <= gridRect.bottom &&
                 rect.top >= (pageHeader?.getBoundingClientRect().bottom || 0) &&
                 rect.bottom <= window.innerHeight;
+        }
+
+        function scrollArchiveItemIntoView(button) {
+            const entry = button?.closest('.archive-entry');
+            if (!entry || visibleArchiveVisual(entry)) return Promise.resolve();
+
+            const visualRect = entry.querySelector('.archive-visual')?.getBoundingClientRect();
+            const gridRect = archiveGrid.getBoundingClientRect();
+            if (!visualRect || !archiveGrid.clientHeight) return Promise.resolve();
+
+            const offset = visualRect.top + visualRect.height / 2 - (gridRect.top + archiveGrid.clientHeight / 2);
+            const destination = Math.max(0, Math.min(
+                archiveGrid.scrollHeight - archiveGrid.clientHeight,
+                archiveGrid.scrollTop + offset
+            ));
+            if (Math.abs(destination - archiveGrid.scrollTop) < 1) return Promise.resolve();
+
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                archiveGrid.scrollTop = destination;
+                return Promise.resolve();
+            }
+
+            return new Promise(resolve => {
+                let previousTop = archiveGrid.scrollTop;
+                let stillFrames = 0;
+                let settled = false;
+                let safetyTimer;
+                const finish = () => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(safetyTimer);
+                    resolve();
+                };
+                const checkScroll = () => {
+                    const currentTop = archiveGrid.scrollTop;
+                    stillFrames = Math.abs(currentTop - previousTop) < 0.5 ? stillFrames + 1 : 0;
+                    previousTop = currentTop;
+                    if (stillFrames >= 4) finish();
+                    else if (!settled) requestAnimationFrame(checkScroll);
+                };
+
+                safetyTimer = setTimeout(finish, 1400);
+                archiveGrid.scrollTo({ top: destination, behavior: 'smooth' });
+                requestAnimationFrame(checkScroll);
+            });
         }
 
         function findTransitionAnchor() {
@@ -747,18 +789,29 @@
                 archiveViewer.classList.add('is-open');
                 document.body.classList.add('archive-viewer-open');
                 renderViewer(index);
-                const firstControl = archiveViewer.querySelector('.archive-viewer-close');
-                requestAnimationFrame(() => firstControl?.focus({ preventScroll: true }));
+                requestAnimationFrame(() => archiveViewer.focus({ preventScroll: true }));
             };
             const target = () => archiveViewerMedia.querySelector('img, video');
             if (!item) return;
             runSharedTransition(source, update, target);
         }
 
-        function closeViewer() {
-            if (!viewerIsOpen()) return;
-            const source = archiveViewerMedia.querySelector('img, video');
+        async function closeViewer() {
+            if (!viewerIsOpen() || viewerClosePending) return;
+            viewerClosePending = true;
             const targetButton = archiveGrid.querySelector(`[data-archive-index="${currentIndex}"]`);
+            previousButton.disabled = true;
+            nextButton.disabled = true;
+            await scrollArchiveItemIntoView(targetButton);
+
+            if (!viewerIsOpen()) {
+                viewerClosePending = false;
+                previousButton.disabled = false;
+                nextButton.disabled = false;
+                return;
+            }
+
+            const source = archiveViewerMedia.querySelector('img, video');
             const target = () => targetButton?.querySelector('.archive-visual');
             const update = () => {
                 const video = archiveViewerMedia.querySelector('video');
@@ -772,11 +825,17 @@
                 archiveViewerMedia.replaceChildren();
                 requestAnimationFrame(() => targetButton?.focus({ preventScroll: true }));
             };
-            runSharedTransition(source, update, target);
+            runSharedTransition(source, update, target, {
+                onFinish: () => {
+                    viewerClosePending = false;
+                    previousButton.disabled = false;
+                    nextButton.disabled = false;
+                }
+            });
         }
 
         function navigateViewer(direction) {
-            if (!viewerIsOpen()) return;
+            if (!viewerIsOpen() || viewerClosePending) return;
             const source = archiveViewerMedia.querySelector('img, video');
             const nextIndex = (currentIndex + direction + items.length) % items.length;
             const update = () => renderViewer(nextIndex);
@@ -882,7 +941,6 @@
         homeTrigger?.addEventListener('click', () => {
             if (archiveIsOpen()) leaveArchive();
         });
-        archiveViewerClose.addEventListener('click', closeViewer);
         previousButton.addEventListener('click', () => navigateViewer(-1));
         nextButton.addEventListener('click', () => navigateViewer(1));
         let touchStart = null;
@@ -890,8 +948,8 @@
         let wheelLocked = false;
         let wheelUnlockTimer;
         archiveViewer.addEventListener('click', event => {
-            if (!viewerIsOpen() || event.target.closest('button, video') || performance.now() < suppressTapUntil) return;
-            navigateViewer(event.clientX < window.innerWidth / 2 ? -1 : 1);
+            if (!viewerIsOpen() || viewerClosePending || event.target.closest('button, img, video') || performance.now() < suppressTapUntil) return;
+            closeViewer();
         });
         archiveViewer.addEventListener('pointerdown', event => {
             if (event.pointerType !== 'touch' || event.target.closest('button')) return;
