@@ -483,49 +483,23 @@
                 rect.bottom <= window.innerHeight;
         }
 
-        function scrollArchiveItemIntoView(button) {
+        function positionArchiveItemForClose(button) {
             const entry = button?.closest('.archive-entry');
-            if (!entry || visibleArchiveVisual(entry)) return Promise.resolve();
+            if (!entry || visibleArchiveVisual(entry)) return;
 
             const visualRect = entry.querySelector('.archive-visual')?.getBoundingClientRect();
             const gridRect = archiveGrid.getBoundingClientRect();
-            if (!visualRect || !archiveGrid.clientHeight) return Promise.resolve();
+            if (!visualRect || !archiveGrid.clientHeight) return;
 
             const offset = visualRect.top + visualRect.height / 2 - (gridRect.top + archiveGrid.clientHeight / 2);
             const destination = Math.max(0, Math.min(
                 archiveGrid.scrollHeight - archiveGrid.clientHeight,
                 archiveGrid.scrollTop + offset
             ));
-            if (Math.abs(destination - archiveGrid.scrollTop) < 1) return Promise.resolve();
+            if (Math.abs(destination - archiveGrid.scrollTop) < 1) return;
 
-            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                archiveGrid.scrollTop = destination;
-                return Promise.resolve();
-            }
-
-            return new Promise(resolve => {
-                let previousTop = archiveGrid.scrollTop;
-                let stillFrames = 0;
-                let settled = false;
-                let safetyTimer;
-                const finish = () => {
-                    if (settled) return;
-                    settled = true;
-                    clearTimeout(safetyTimer);
-                    resolve();
-                };
-                const checkScroll = () => {
-                    const currentTop = archiveGrid.scrollTop;
-                    stillFrames = Math.abs(currentTop - previousTop) < 0.5 ? stillFrames + 1 : 0;
-                    previousTop = currentTop;
-                    if (stillFrames >= 4) finish();
-                    else if (!settled) requestAnimationFrame(checkScroll);
-                };
-
-                safetyTimer = setTimeout(finish, 1400);
-                archiveGrid.scrollTo({ top: destination, behavior: 'smooth' });
-                requestAnimationFrame(checkScroll);
-            });
+            // Move the grid under the still-open viewer; the scroll and image flight paint together.
+            archiveGrid.scrollTop = destination;
         }
 
         function findTransitionAnchor() {
@@ -871,20 +845,13 @@
             runSharedTransition(source, update, target);
         }
 
-        async function closeViewer() {
+        function closeViewer() {
             if (!viewerIsOpen() || viewerClosePending) return;
             viewerClosePending = true;
             const targetButton = archiveGrid.querySelector(`[data-archive-index="${currentIndex}"]`);
             previousButton.disabled = true;
             nextButton.disabled = true;
-            await scrollArchiveItemIntoView(targetButton);
-
-            if (!viewerIsOpen()) {
-                viewerClosePending = false;
-                previousButton.disabled = false;
-                nextButton.disabled = false;
-                return;
-            }
+            positionArchiveItemForClose(targetButton);
 
             const source = archiveViewerMedia.querySelector('img, video');
             const target = () => targetButton?.querySelector('.archive-visual');
