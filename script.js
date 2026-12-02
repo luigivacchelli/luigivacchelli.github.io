@@ -568,10 +568,111 @@
             return visualForItem(item);
         }
 
+        function createTransitionProxy(source) {
+            const rect = source.getBoundingClientRect();
+            if (!rect.width || !rect.height) return null;
+
+            const visuals = [
+                ...(source.matches('img, video') ? [source] : []),
+                ...source.querySelectorAll('img, video')
+            ].filter(element => {
+                const style = getComputedStyle(element);
+                return style.visibility !== 'hidden' && Number(style.opacity) > 0.05;
+            });
+            const visual = visuals.sort((a, b) => Number(getComputedStyle(b).opacity) - Number(getComputedStyle(a).opacity))[0];
+            if (!visual) return null;
+
+            let imageSource = '';
+            if (visual instanceof HTMLImageElement) {
+                imageSource = visual.currentSrc || visual.src;
+            } else if (visual instanceof HTMLVideoElement) {
+                if (visual.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && visual.videoWidth) {
+                    try {
+                        const canvas = document.createElement('canvas');
+                        const scale = Math.min(1, 640 / Math.max(visual.videoWidth, visual.videoHeight));
+                        canvas.width = Math.max(1, Math.round(visual.videoWidth * scale));
+                        canvas.height = Math.max(1, Math.round(visual.videoHeight * scale));
+                        canvas.getContext('2d')?.drawImage(visual, 0, 0, canvas.width, canvas.height);
+                        imageSource = canvas.toDataURL('image/webp', 0.84);
+                    } catch {
+                        imageSource = visual.poster;
+                    }
+                } else {
+                    imageSource = visual.poster;
+                }
+            }
+            if (!imageSource) return null;
+
+            const proxy = document.createElement('div');
+            proxy.className = 'archive-transition-proxy';
+            proxy.setAttribute('aria-hidden', 'true');
+            proxy.style.left = `${rect.left}px`;
+            proxy.style.top = `${rect.top}px`;
+            proxy.style.width = `${rect.width}px`;
+            proxy.style.height = `${rect.height}px`;
+
+            const image = document.createElement('img');
+            image.src = imageSource;
+            image.alt = '';
+            image.draggable = false;
+            image.style.objectFit = getComputedStyle(visual).objectFit || 'cover';
+            proxy.append(image);
+            return { proxy, rect };
+        }
+
+        function runFallbackSharedTransition(source, update, getTarget) {
+            const snapshot = createTransitionProxy(source);
+            if (!snapshot) {
+                update();
+                return;
+            }
+
+            const { proxy, rect: sourceRect } = snapshot;
+            document.body.append(proxy);
+            update();
+            const target = getTarget();
+            if (!target) {
+                proxy.remove();
+                return;
+            }
+
+            const targetRect = target.getBoundingClientRect();
+            if (!targetRect.width || !targetRect.height) {
+                proxy.remove();
+                return;
+            }
+
+            const scale = Math.min(targetRect.width / sourceRect.width, targetRect.height / sourceRect.height);
+            const endX = targetRect.left + (targetRect.width - sourceRect.width * scale) / 2;
+            const endY = targetRect.top + (targetRect.height - sourceRect.height * scale) / 2;
+            const duration = 400;
+            const reveal = target.animate(
+                [{ opacity: 0 }, { opacity: 1 }],
+                { duration: 100, delay: duration - 100, easing: 'ease-out', fill: 'both' }
+            );
+            const movement = proxy.animate([
+                { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1, offset: 0 },
+                { transform: `translate3d(${endX - sourceRect.left}px, ${endY - sourceRect.top}px, 0) scale(${scale})`, opacity: 1, offset: 0.78 },
+                { transform: `translate3d(${endX - sourceRect.left}px, ${endY - sourceRect.top}px, 0) scale(${scale})`, opacity: 0, offset: 1 }
+            ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
+
+            movement.finished.then(() => {
+                reveal.cancel();
+                proxy.remove();
+            }, () => {
+                reveal.cancel();
+                proxy.remove();
+            });
+        }
+
         function runSharedTransition(source, update, getTarget) {
             const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            if (!source || typeof document.startViewTransition !== 'function' || reduceMotion) {
+            if (!source || reduceMotion) {
                 update();
+                return;
+            }
+            if (typeof document.startViewTransition !== 'function') {
+                runFallbackSharedTransition(source, update, getTarget);
                 return;
             }
 
@@ -657,6 +758,11 @@
             transitionAnchor = anchor;
             if (anchor && archiveGrid.firstElementChild !== anchor.entry) {
                 archiveGrid.prepend(anchor.entry);
+            }
+            const anchorImage = anchor?.entry.querySelector('.archive-thumb');
+            if (anchorImage) {
+                anchorImage.loading = 'eager';
+                anchorImage.fetchPriority = 'high';
             }
 
             const update = () => {

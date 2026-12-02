@@ -642,6 +642,23 @@ body.archive-open .site-footer {
     object-fit: cover;
 }
 
+.archive-transition-proxy {
+    position: fixed;
+    z-index: calc(var(--z-archive) + 1);
+    overflow: hidden;
+    pointer-events: none;
+    transform-origin: top left;
+    contain: paint;
+    will-change: transform, opacity;
+}
+
+.archive-transition-proxy img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(archive-media) {
         animation-duration: 0.01ms;
