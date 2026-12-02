@@ -699,7 +699,7 @@
             return { proxy, rect };
         }
 
-        function runFallbackSharedTransition(source, update, getTarget, onFinish) {
+        function runFallbackSharedTransition(source, update, getTarget, onFinish, duration = 400) {
             const snapshot = createTransitionProxy(source);
             if (!snapshot) {
                 update();
@@ -729,7 +729,6 @@
 
             const endX = targetRect.left;
             const endY = targetRect.top;
-            const duration = 400;
             let finished = false;
             let finishTimer;
             let reveal;
@@ -776,7 +775,7 @@
                 options.onFinish?.();
                 return;
             }
-            runFallbackSharedTransition(source, update, getTarget, options.onFinish);
+            runFallbackSharedTransition(source, update, getTarget, options.onFinish, options.duration);
         }
 
         function openViewer(index, source) {
@@ -877,7 +876,8 @@
             runSharedTransition(
                 anchor?.item.homeElement,
                 update,
-                () => anchor?.entry.querySelector('.archive-visual')
+                () => anchor?.entry.querySelector('.archive-visual'),
+                { duration: 620 }
             );
         }
 
@@ -927,6 +927,7 @@
             };
 
             runSharedTransition(source, update, () => anchor?.item.homeElement, {
+                duration: 620,
                 onFinish: resumeArchiveMedia
             });
         }
