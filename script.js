@@ -728,6 +728,7 @@
                 archiveViewer.removeAttribute('inert');
                 archiveViewer.setAttribute('aria-hidden', 'false');
                 archiveViewer.classList.add('is-open');
+                document.body.classList.add('archive-viewer-open');
                 renderViewer(index);
                 const firstControl = archiveViewer.querySelector('.archive-viewer-close');
                 requestAnimationFrame(() => firstControl?.focus({ preventScroll: true }));
@@ -746,6 +747,7 @@
                 const video = archiveViewerMedia.querySelector('video');
                 video?.pause();
                 archiveViewer.classList.remove('is-open');
+                document.body.classList.remove('archive-viewer-open');
                 archiveViewer.setAttribute('aria-hidden', 'true');
                 archiveViewer.inert = true;
                 archiveViewer.setAttribute('inert', '');
@@ -840,6 +842,7 @@
                 if (viewerIsOpen()) {
                     archiveViewerMedia.querySelector('video')?.pause();
                     archiveViewer.classList.remove('is-open');
+                    document.body.classList.remove('archive-viewer-open');
                     archiveViewer.setAttribute('aria-hidden', 'true');
                     archiveViewer.inert = true;
                     archiveViewer.setAttribute('inert', '');
