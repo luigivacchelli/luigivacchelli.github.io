@@ -373,15 +373,19 @@
 
         renderGrid();
 
-        fetch(new URL('archive-media.json', document.baseURI))
+        fetch(new URL('archive-media.json', document.baseURI), { cache: 'no-store' })
             .then(response => {
                 if (!response.ok) throw new Error(`Archive media manifest returned ${response.status}`);
                 return response.json();
             })
             .then(manifest => {
                 (manifest.images || []).forEach(asset => {
-                    if (items.some(item => item.type === 'image' &&
-                        (item.fullSrc === asset.fullSrc || (asset.preview && item.preview === asset.preview)))) return;
+                    const existing = items.find(item => item.type === 'image' &&
+                        (item.fullSrc === asset.fullSrc || (asset.preview && item.preview === asset.preview)));
+                    if (existing) {
+                        if (!existing.preview && asset.preview) existing.preview = asset.preview;
+                        return;
+                    }
                     items.push({
                         type: 'image',
                         title: asset.title || titleForPath(asset.fullSrc),
@@ -620,10 +624,11 @@
             return { proxy, rect };
         }
 
-        function runFallbackSharedTransition(source, update, getTarget) {
+        function runFallbackSharedTransition(source, update, getTarget, onFinish) {
             const snapshot = createTransitionProxy(source);
             if (!snapshot) {
                 update();
+                onFinish?.();
                 return;
             }
 
@@ -633,12 +638,14 @@
             const target = getTarget();
             if (!target) {
                 proxy.remove();
+                onFinish?.();
                 return;
             }
 
             const targetRect = target.getBoundingClientRect();
             if (!targetRect.width || !targetRect.height) {
                 proxy.remove();
+                onFinish?.();
                 return;
             }
 
@@ -659,20 +666,23 @@
             movement.finished.then(() => {
                 reveal.cancel();
                 proxy.remove();
+                onFinish?.();
             }, () => {
                 reveal.cancel();
                 proxy.remove();
+                onFinish?.();
             });
         }
 
-        function runSharedTransition(source, update, getTarget) {
+        function runSharedTransition(source, update, getTarget, options = {}) {
             const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             if (!source || reduceMotion) {
                 update();
+                options.onFinish?.();
                 return;
             }
-            if (typeof document.startViewTransition !== 'function') {
-                runFallbackSharedTransition(source, update, getTarget);
+            if (options.forceFallback || typeof document.startViewTransition !== 'function') {
+                runFallbackSharedTransition(source, update, getTarget, options.onFinish);
                 return;
             }
 
@@ -696,6 +706,7 @@
                 source.style.viewTransitionName = '';
                 if (transitionSource === source) transitionSource = null;
                 update();
+                options.onFinish?.();
                 return;
             }
 
@@ -704,6 +715,7 @@
                 if (nextTarget) nextTarget.style.viewTransitionName = '';
                 if (transitionSource === source) transitionSource = null;
                 if (transitionTarget === nextTarget) transitionTarget = null;
+                options.onFinish?.();
             };
             transition.finished.then(clearNames, clearNames);
         }
@@ -787,11 +799,18 @@
             runSharedTransition(
                 anchor?.item.homeElement,
                 update,
-                () => anchor?.entry.querySelector('.archive-visual')
+                () => anchor?.entry.querySelector('.archive-visual'),
+                { forceFallback: true }
             );
         }
 
-        function closeArchive(restoreFocus = true) {
+        function resumeArchiveMedia() {
+            videosPlayingBeforeArchive.forEach(video => video.play().catch(() => {}));
+            videosPlayingBeforeArchive = [];
+            resumeVisibleAutoplay();
+        }
+
+        function closeArchive(restoreFocus = true, deferMediaResume = false) {
             if (!archiveIsOpen()) return;
             archiveView.classList.remove('is-open');
             archiveView.setAttribute('aria-hidden', 'true');
@@ -805,9 +824,7 @@
             document.querySelector('.site-footer')?.removeAttribute('inert');
             document.documentElement.classList.remove('archive-active');
             document.body.classList.remove('archive-open');
-            videosPlayingBeforeArchive.forEach(video => video.play().catch(() => {}));
-            videosPlayingBeforeArchive = [];
-            resumeVisibleAutoplay();
+            if (!deferMediaResume) resumeArchiveMedia();
             if (restoreFocus && focusBeforeArchive instanceof HTMLElement) {
                 focusBeforeArchive.focus({ preventScroll: true });
             }
@@ -829,12 +846,15 @@
                     archiveGrid.inert = false;
                     archiveViewerMedia.replaceChildren();
                 }
-                closeArchive(false);
+                closeArchive(false, true);
                 restoreArchiveOrder();
                 transitionAnchor = null;
             };
 
-            runSharedTransition(source, update, () => anchor?.item.homeElement);
+            runSharedTransition(source, update, () => anchor?.item.homeElement, {
+                forceFallback: true,
+                onFinish: resumeArchiveMedia
+            });
         }
         archiveGrid.addEventListener('click', event => {
             const button = event.target.closest('.archive-item');
