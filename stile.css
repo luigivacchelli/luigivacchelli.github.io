@@ -579,15 +579,6 @@ body.archive-viewer-open .archive-transition-proxy {
     object-fit: contain;
 }
 
-.archive-viewer-image {
-    opacity: 1;
-    transition: opacity 0.18s ease;
-}
-
-.archive-viewer-image.is-upgrading {
-    opacity: 0.7;
-}
-
 .archive-hit-area {
     position: absolute;
     z-index: 2;
@@ -622,17 +613,11 @@ body.archive-viewer-open .archive-transition-proxy {
 }
 
 @keyframes archive-media-flight {
-    0% {
-        opacity: 1;
-    }
     78%, 100% {
         left: var(--archive-end-left);
         top: var(--archive-end-top);
         width: var(--archive-end-width);
         height: var(--archive-end-height);
-    }
-    100% {
-        opacity: 0;
     }
 }
 

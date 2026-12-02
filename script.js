@@ -578,7 +578,6 @@
         function visualForItem(item) {
             if (item.type === 'image') {
                 const image = document.createElement('img');
-                image.className = 'archive-viewer-image';
                 const previewSource = item.preview || item.fullSrc;
                 image.src = previewSource;
                 image.alt = item.title;
@@ -593,14 +592,7 @@
                     fullImage.src = item.fullSrc;
                     fullImage.decode().then(() => {
                         if (currentIndex !== items.indexOf(item) || !viewerIsOpen()) return;
-                        image.classList.add('is-upgrading');
                         image.src = fullImage.src;
-                        const decoded = image.decode?.();
-                        if (decoded) decoded.then(
-                            () => image.classList.remove('is-upgrading'),
-                            () => image.classList.remove('is-upgrading')
-                        );
-                        else image.classList.remove('is-upgrading');
                     }).catch(() => {});
                 }
                 return image;
@@ -699,6 +691,56 @@
             return { proxy, rect };
         }
 
+        function waitForImageDecode(image) {
+            return new Promise(resolve => {
+                let settled = false;
+                let timeout;
+                const finish = ready => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timeout);
+                    image.removeEventListener('load', onLoad);
+                    image.removeEventListener('error', onError);
+                    resolve(ready);
+                };
+                const decode = () => {
+                    if (!image.naturalWidth) return finish(false);
+                    Promise.resolve(image.decode?.()).then(() => finish(true), () => finish(true));
+                };
+                const onLoad = () => decode();
+                const onError = () => finish(false);
+
+                timeout = setTimeout(() => finish(false), 4000);
+                if (image.complete) decode();
+                else {
+                    image.addEventListener('load', onLoad, { once: true });
+                    image.addEventListener('error', onError, { once: true });
+                }
+            });
+        }
+
+        function waitForTargetReady(target) {
+            if (target instanceof HTMLImageElement) return waitForImageDecode(target);
+            if (!(target instanceof HTMLVideoElement)) return Promise.resolve(true);
+            if (target.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return Promise.resolve(true);
+            if (!target.poster) {
+                return new Promise(resolve => {
+                    const finish = () => {
+                        target.removeEventListener('loadeddata', finish);
+                        target.removeEventListener('error', finish);
+                        clearTimeout(timeout);
+                        resolve(target.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA);
+                    };
+                    const timeout = setTimeout(finish, 4000);
+                    target.addEventListener('loadeddata', finish, { once: true });
+                    target.addEventListener('error', finish, { once: true });
+                });
+            }
+            const poster = new Image();
+            poster.src = target.poster;
+            return waitForImageDecode(poster).then(ready => ready || target.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA);
+        }
+
         function runFallbackSharedTransition(source, update, getTarget, onFinish, duration = 400) {
             const snapshot = createTransitionProxy(source);
             if (!snapshot) {
@@ -733,28 +775,48 @@
             let finishTimer;
             let reveal;
             let movement;
+            let proxyFade;
+            const previousOpacity = target.style.opacity;
+            const previousTransition = target.style.transition;
+            target.style.transition = 'none';
+            target.style.opacity = '0';
+            target.getBoundingClientRect();
+            const targetReady = waitForTargetReady(target);
             const finish = () => {
                 if (finished) return;
                 finished = true;
                 clearTimeout(finishTimer);
                 reveal?.cancel();
                 movement?.cancel();
+                proxyFade?.cancel();
+                target.style.opacity = previousOpacity;
+                target.style.transition = previousTransition;
                 proxy.remove();
                 document.body.classList.remove('archive-shared-transitioning');
                 onFinish?.();
             };
-            if (typeof proxy.animate === 'function') {
+            const crossfade = () => {
+                if (finished) return;
                 reveal = target.animate(
                     [{ opacity: 0 }, { opacity: 1 }],
-                    { duration: 100, delay: duration - 100, easing: 'ease-out', fill: 'both' }
+                    { duration: 140, easing: 'ease-out', fill: 'both' }
                 );
+                proxyFade = proxy.animate(
+                    [{ opacity: 1 }, { opacity: 0 }],
+                    { duration: 140, easing: 'ease-out', fill: 'both' }
+                );
+                Promise.all([reveal.finished, proxyFade.finished]).then(finish, finish);
+            };
+            finishTimer = setTimeout(() => {
+                target.style.opacity = '1';
+                finish();
+            }, duration + 4200);
+            if (typeof proxy.animate === 'function') {
                 movement = proxy.animate([
-                    { left: `${sourceRect.left}px`, top: `${sourceRect.top}px`, width: `${sourceRect.width}px`, height: `${sourceRect.height}px`, opacity: 1, offset: 0 },
-                    { left: `${endX}px`, top: `${endY}px`, width: `${targetRect.width}px`, height: `${targetRect.height}px`, opacity: 1, offset: 0.78 },
-                    { left: `${endX}px`, top: `${endY}px`, width: `${targetRect.width}px`, height: `${targetRect.height}px`, opacity: 0, offset: 1 }
+                    { left: `${sourceRect.left}px`, top: `${sourceRect.top}px`, width: `${sourceRect.width}px`, height: `${sourceRect.height}px` },
+                    { left: `${endX}px`, top: `${endY}px`, width: `${targetRect.width}px`, height: `${targetRect.height}px` }
                 ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
-                movement.finished.then(finish, finish);
-                finishTimer = setTimeout(finish, duration + 180);
+                Promise.all([movement.finished.catch(() => {}), targetReady]).then(crossfade);
                 return;
             }
 
@@ -763,9 +825,23 @@
             proxy.style.setProperty('--archive-end-width', `${targetRect.width}px`);
             proxy.style.setProperty('--archive-end-height', `${targetRect.height}px`);
             proxy.style.setProperty('--archive-duration', `${duration}ms`);
-            proxy.addEventListener('animationend', finish, { once: true });
+            proxy.addEventListener('animationend', async () => {
+                await targetReady;
+                if (finished) return;
+                proxy.style.left = `${endX}px`;
+                proxy.style.top = `${endY}px`;
+                proxy.style.width = `${targetRect.width}px`;
+                proxy.style.height = `${targetRect.height}px`;
+                proxy.classList.remove('is-moving');
+                proxy.style.transition = 'opacity 140ms ease-out';
+                target.style.transition = 'opacity 140ms ease-out';
+                requestAnimationFrame(() => {
+                    proxy.style.opacity = '0';
+                    target.style.opacity = '1';
+                });
+                setTimeout(finish, 160);
+            }, { once: true });
             proxy.classList.add('is-moving');
-            setTimeout(finish, duration + 180);
         }
 
         function runSharedTransition(source, update, getTarget, options = {}) {
