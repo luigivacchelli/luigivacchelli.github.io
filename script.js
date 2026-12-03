@@ -229,6 +229,7 @@
         let focusBeforeArchive = null;
         let videosPlayingBeforeArchive = [];
         let viewerClosePending = false;
+        let transitionAnchor = null;
 
         const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
         const getVideoSource = video => {
@@ -715,7 +716,8 @@
             return waitForImageDecode(poster).then(ready => ready || target.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA);
         }
 
-        function runFallbackSharedTransition(source, update, getTarget, onFinish, duration = 400) {
+        function runFallbackSharedTransition(source, update, getTarget, options = {}) {
+            const { onFinish, duration = 400, compositorTransform = false } = options;
             const snapshot = createTransitionProxy(source);
             if (!snapshot) {
                 update();
@@ -745,6 +747,10 @@
 
             const endX = targetRect.left;
             const endY = targetRect.top;
+            const deltaX = endX - sourceRect.left;
+            const deltaY = endY - sourceRect.top;
+            const scaleX = targetRect.width / sourceRect.width;
+            const scaleY = targetRect.height / sourceRect.height;
             let finished = false;
             let finishTimer;
             let reveal;
@@ -786,18 +792,36 @@
                 finish();
             }, duration + 4200);
             if (typeof proxy.animate === 'function') {
-                movement = proxy.animate([
-                    { left: `${sourceRect.left}px`, top: `${sourceRect.top}px`, width: `${sourceRect.width}px`, height: `${sourceRect.height}px` },
-                    { left: `${endX}px`, top: `${endY}px`, width: `${targetRect.width}px`, height: `${targetRect.height}px` }
-                ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
+                if (compositorTransform) {
+                    proxy.style.transformOrigin = 'top left';
+                    movement = proxy.animate([
+                        { transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+                        { transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${scaleX}, ${scaleY})` }
+                    ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
+                } else {
+                    movement = proxy.animate([
+                        { left: `${sourceRect.left}px`, top: `${sourceRect.top}px`, width: `${sourceRect.width}px`, height: `${sourceRect.height}px` },
+                        { left: `${endX}px`, top: `${endY}px`, width: `${targetRect.width}px`, height: `${targetRect.height}px` }
+                    ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
+                }
                 Promise.all([movement.finished.catch(() => {}), targetReady]).then(crossfade);
                 return;
             }
 
-            proxy.style.setProperty('--archive-end-left', `${endX}px`);
-            proxy.style.setProperty('--archive-end-top', `${endY}px`);
-            proxy.style.setProperty('--archive-end-width', `${targetRect.width}px`);
-            proxy.style.setProperty('--archive-end-height', `${targetRect.height}px`);
+            if (compositorTransform) {
+                proxy.style.transformOrigin = 'top left';
+                proxy.style.setProperty('--archive-flight-x', `${deltaX}px`);
+                proxy.style.setProperty('--archive-flight-y', `${deltaY}px`);
+                proxy.style.setProperty('--archive-flight-scale-x', scaleX);
+                proxy.style.setProperty('--archive-flight-scale-y', scaleY);
+                proxy.classList.add('is-transforming');
+            } else {
+                proxy.style.setProperty('--archive-end-left', `${endX}px`);
+                proxy.style.setProperty('--archive-end-top', `${endY}px`);
+                proxy.style.setProperty('--archive-end-width', `${targetRect.width}px`);
+                proxy.style.setProperty('--archive-end-height', `${targetRect.height}px`);
+                proxy.classList.add('is-moving');
+            }
             proxy.style.setProperty('--archive-duration', `${duration}ms`);
             proxy.addEventListener('animationend', async () => {
                 await targetReady;
@@ -807,6 +831,8 @@
                 proxy.style.width = `${targetRect.width}px`;
                 proxy.style.height = `${targetRect.height}px`;
                 proxy.classList.remove('is-moving');
+                proxy.classList.remove('is-transforming');
+                proxy.style.transform = 'none';
                 proxy.style.transition = 'opacity 140ms ease-out';
                 target.style.transition = 'opacity 140ms ease-out';
                 requestAnimationFrame(() => {
@@ -815,7 +841,6 @@
                 });
                 setTimeout(finish, 160);
             }, { once: true });
-            proxy.classList.add('is-moving');
         }
 
         function runSharedTransition(source, update, getTarget, options = {}) {
@@ -825,7 +850,7 @@
                 options.onFinish?.();
                 return;
             }
-            runFallbackSharedTransition(source, update, getTarget, options.onFinish, options.duration);
+            runFallbackSharedTransition(source, update, getTarget, options);
         }
 
         function openViewer(index, source) {
@@ -887,6 +912,7 @@
         function openArchive() {
             if (archiveIsOpen()) return;
             const anchor = findTransitionAnchor();
+            transitionAnchor = anchor;
             if (anchor && archiveGrid.firstElementChild !== anchor.entry) {
                 archiveGrid.prepend(anchor.entry);
             }
@@ -920,7 +946,7 @@
                 anchor?.item.homeElement,
                 update,
                 () => anchor?.entry.querySelector('.archive-visual'),
-                { duration: 620 }
+                { duration: 620, compositorTransform: true }
             );
         }
 
@@ -952,8 +978,20 @@
 
         function leaveArchive() {
             if (!archiveIsOpen()) return;
-            const anchor = !viewerIsOpen() ? findVisibleArchiveAnchor() : null;
-            const source = anchor?.entry.querySelector('.archive-visual');
+            const visibleAnchor = !viewerIsOpen() ? findVisibleArchiveAnchor() : null;
+            const viewerItem = viewerIsOpen() ? items[currentIndex] : null;
+            const viewerEntry = viewerIsOpen() ? archiveGrid.querySelector(`.archive-entry[data-archive-index="${currentIndex}"]`) : null;
+            const viewerAnchor = viewerItem?.homeElement && viewerEntry ? {
+                item: viewerItem,
+                entry: viewerEntry
+            } : null;
+            const anchor = visibleAnchor || viewerAnchor || transitionAnchor;
+            if (anchor && !visibleArchiveVisual(anchor.entry)) {
+                positionArchiveItemForClose(anchor.entry.querySelector('.archive-item'));
+            }
+            const source = viewerAnchor
+                ? archiveViewerMedia.querySelector('img, video')
+                : visibleAnchor?.entry.querySelector('.archive-visual') || anchor?.entry.querySelector('.archive-visual');
             const update = () => {
                 if (viewerIsOpen()) {
                     archiveViewerMedia.querySelector('video')?.pause();
@@ -971,8 +1009,10 @@
 
             runSharedTransition(source, update, () => anchor?.item.homeElement, {
                 duration: 620,
+                compositorTransform: true,
                 onFinish: resumeArchiveMedia
             });
+            transitionAnchor = null;
         }
         archiveGrid.addEventListener('click', event => {
             const button = event.target.closest('.archive-item');

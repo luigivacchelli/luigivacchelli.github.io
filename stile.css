@@ -612,12 +612,24 @@ body.archive-viewer-open .archive-transition-proxy {
     animation: archive-media-flight var(--archive-duration) cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
 }
 
+.archive-transition-proxy.is-transforming {
+    will-change: transform, opacity;
+    animation: archive-media-flight-transform var(--archive-duration) cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+
 @keyframes archive-media-flight {
     78%, 100% {
         left: var(--archive-end-left);
         top: var(--archive-end-top);
         width: var(--archive-end-width);
         height: var(--archive-end-height);
+    }
+}
+
+@keyframes archive-media-flight-transform {
+    to {
+        transform: translate3d(var(--archive-flight-x), var(--archive-flight-y), 0)
+            scale(var(--archive-flight-scale-x), var(--archive-flight-scale-y));
     }
 }
 
