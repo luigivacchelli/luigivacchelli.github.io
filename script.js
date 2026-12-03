@@ -230,6 +230,11 @@
         let videosPlayingBeforeArchive = [];
         let viewerClosePending = false;
         let transitionAnchor = null;
+        let archiveAssemblyTimer = 0;
+        let archiveAssemblyEntries = [];
+        let archiveExitTimer = 0;
+        let homeReturnAssemblyTimer = 0;
+        let homeReturnAssemblyEntries = [];
 
         const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
         const getVideoSource = video => {
@@ -503,6 +508,60 @@
             archiveGrid.scrollTop = destination;
         }
 
+        function centerHomeElementForReturn(element) {
+            if (!(element instanceof HTMLElement)) return false;
+            const column = element.closest('.column');
+            const columnStyle = column && getComputedStyle(column);
+            const columnScrolls = column && /^(auto|scroll)$/.test(columnStyle.overflowY) &&
+                column.scrollHeight > column.clientHeight;
+
+            if (columnScrolls) {
+                const rect = element.getBoundingClientRect();
+                if (!rect.width || !rect.height) return false;
+                mainContainer.dataset.archiveReturnCentering = 'true';
+                const columnRect = column.getBoundingClientRect();
+                const viewportCenter = columnRect.top + column.clientHeight / 2;
+                const destination = column.scrollTop + rect.top + rect.height / 2 - viewportCenter;
+                column.scrollTop = Math.max(0, Math.min(column.scrollHeight - column.clientHeight, destination));
+                return true;
+            }
+
+            document.documentElement.classList.remove('archive-active');
+            const rect = element.getBoundingClientRect();
+            if (!rect.width || !rect.height) return false;
+            mainContainer.dataset.archiveReturnCentering = 'true';
+            const headerBottom = pageHeader?.getBoundingClientRect().bottom || 0;
+            const viewportCenter = (headerBottom + window.innerHeight) / 2;
+            const destination = window.scrollY + rect.top + rect.height / 2 - viewportCenter;
+            const maxScroll = Math.max(
+                document.documentElement.scrollHeight,
+                document.body.scrollHeight
+            ) - window.innerHeight;
+            window.scrollTo(window.scrollX, Math.max(0, Math.min(maxScroll, destination)));
+            return true;
+        }
+
+        function homeElementCanCenter(element) {
+            if (!(element instanceof HTMLElement)) return false;
+            const rect = element.getBoundingClientRect();
+            if (!rect.width || !rect.height) return false;
+
+            const column = element.closest('.column');
+            const columnStyle = column && getComputedStyle(column);
+            const columnScrolls = column && /^(auto|scroll)$/.test(columnStyle.overflowY) &&
+                column.scrollHeight > column.clientHeight;
+            const currentPosition = columnScrolls ? column.scrollTop : window.scrollY;
+            const viewportCenter = columnScrolls
+                ? column.getBoundingClientRect().top + column.clientHeight / 2
+                : ((pageHeader?.getBoundingClientRect().bottom || 0) + window.innerHeight) / 2;
+            const requestedPosition = currentPosition + rect.top + rect.height / 2 - viewportCenter;
+            const maxPosition = columnScrolls
+                ? column.scrollHeight - column.clientHeight
+                : Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) - window.innerHeight;
+
+            return requestedPosition >= 0 && requestedPosition <= maxPosition;
+        }
+
         function findTransitionAnchor() {
             const centerX = window.innerWidth / 2;
             const centerY = ((pageHeader?.getBoundingClientRect().bottom || 0) + window.innerHeight) / 2;
@@ -512,6 +571,7 @@
                 entry: archiveGrid.querySelector(`.archive-entry[data-archive-index="${index}"]`)
             }))
                 .filter(candidate => candidate.entry && itemMatchesHomeElement(candidate.item) &&
+                    homeElementCanCenter(candidate.item.homeElement) &&
                     fullyVisible(candidate.item.homeElement))
                 .sort((a, b) => {
                     const rectA = a.item.homeElement.getBoundingClientRect();
@@ -536,7 +596,8 @@
                 entry: archiveGrid.querySelector(`.archive-entry[data-archive-index="${index}"]`)
             }))
                 .filter(candidate => candidate.item.homeElement && candidate.entry &&
-                    visibleArchiveVisual(candidate.entry) && itemMatchesHomeElement(candidate.item))
+                    visibleArchiveVisual(candidate.entry) && itemMatchesHomeElement(candidate.item) &&
+                    homeElementCanCenter(candidate.item.homeElement))
                 .sort((a, b) => {
                     const rectA = a.entry.querySelector('.archive-visual').getBoundingClientRect();
                     const rectB = b.entry.querySelector('.archive-visual').getBoundingClientRect();
@@ -544,6 +605,96 @@
                     const distanceB = Math.hypot(rectB.x + rectB.width / 2 - centerX, rectB.y + rectB.height / 2 - centerY);
                     return distanceA - distanceB;
                 })[0] || null;
+        }
+
+        function clearArchiveAssembly() {
+            window.clearTimeout(archiveAssemblyTimer);
+            archiveAssemblyEntries.forEach(entry => {
+                entry.classList.remove('archive-entry--assembling');
+                entry.style.removeProperty('--archive-entry-delay');
+            });
+            archiveAssemblyEntries = [];
+            archiveView.classList.remove('is-assembling');
+        }
+
+        function clearArchiveExit() {
+            window.clearTimeout(archiveExitTimer);
+            archiveExitTimer = 0;
+            archiveView.classList.remove('is-closing');
+            archiveView.style.removeProperty('--archive-exit-duration');
+        }
+
+        function clearHomeReturnAssembly() {
+            window.clearTimeout(homeReturnAssemblyTimer);
+            homeReturnAssemblyEntries.forEach(element => {
+                element.classList.remove('home-return--assembling');
+                element.style.removeProperty('--home-return-delay');
+            });
+            homeReturnAssemblyEntries = [];
+        }
+
+        function animateHomeColumnAssembly(anchorElement) {
+            clearHomeReturnAssembly();
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !(anchorElement instanceof HTMLElement)) return;
+
+            const column = anchorElement.closest('.column');
+            if (!column) return;
+            const viewport = { left: 0, top: pageHeader?.getBoundingClientRect().bottom || 0, right: window.innerWidth, bottom: window.innerHeight };
+            const candidates = Array.from(column.querySelectorAll(':scope > .media-link'));
+            const anchorIndex = candidates.indexOf(anchorElement.closest('.media-link'));
+            if (anchorIndex < 0) return;
+
+            const visible = candidates.map((element, index) => {
+                const rect = element.getBoundingClientRect();
+                return { element, index, rect };
+            }).filter(({ element, rect }) => element !== anchorElement.closest('.media-link') &&
+                rect.width > 0 && rect.height > 0 && rect.right > viewport.left && rect.left < viewport.right &&
+                rect.bottom > viewport.top && rect.top < viewport.bottom);
+
+            visible.forEach(({ element, index }) => {
+                const delay = `${Math.min(Math.abs(index - anchorIndex) * 18, 108)}ms`;
+                element.style.setProperty('--home-return-delay', delay);
+                element.classList.add('home-return--assembling');
+                homeReturnAssemblyEntries.push(element);
+            });
+            if (homeReturnAssemblyEntries.length) {
+                homeReturnAssemblyTimer = window.setTimeout(clearHomeReturnAssembly, 650);
+            }
+        }
+
+        function animateArchiveAssembly(anchorEntry) {
+            clearArchiveAssembly();
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+            const gridRect = archiveGrid.getBoundingClientRect();
+            const columnCount = Math.max(1, getComputedStyle(archiveGrid).gridTemplateColumns.split(' ').length);
+            const entriesToAnimate = [];
+            Array.from(archiveGrid.children).forEach((entry, index) => {
+                if (entry === anchorEntry) return;
+                const rect = entry.getBoundingClientRect();
+                if (rect.bottom <= gridRect.top || rect.top >= gridRect.bottom ||
+                    rect.right <= gridRect.left || rect.left >= gridRect.right) return;
+
+                const row = Math.floor(index / columnCount);
+                entriesToAnimate.push({
+                    entry,
+                    delay: `${Math.min(row * 18, 108)}ms`
+                });
+            });
+
+            entriesToAnimate.forEach(({ entry, delay }) => {
+                entry.style.setProperty('--archive-entry-delay', delay);
+                entry.classList.add('archive-entry--assembling');
+                archiveAssemblyEntries.push(entry);
+            });
+
+            if (!archiveAssemblyEntries.length) return;
+            archiveView.classList.add('is-assembling');
+            archiveAssemblyTimer = window.setTimeout(clearArchiveAssembly, 650);
+        }
+
+        function archiveEntranceDuration() {
+            return 850;
         }
 
         function itemTitle(item) {
@@ -632,7 +783,9 @@
                         snapshotCanvas.width,
                         snapshotCanvas.height
                     );
-                    snapshotCanvas.style.objectFit = getComputedStyle(visual).objectFit || 'cover';
+                    const visualStyle = getComputedStyle(visual);
+                    snapshotCanvas.style.objectFit = visualStyle.objectFit === 'fill' ? 'cover' : visualStyle.objectFit;
+                    snapshotCanvas.style.objectPosition = visualStyle.objectPosition;
                 } catch {
                     snapshotCanvas = null;
                 }
@@ -660,7 +813,9 @@
                 image.src = imageSource;
                 image.alt = '';
                 image.draggable = false;
-                image.style.objectFit = getComputedStyle(visual).objectFit || 'cover';
+                const visualStyle = getComputedStyle(visual);
+                image.style.objectFit = visualStyle.objectFit === 'fill' ? 'cover' : visualStyle.objectFit;
+                image.style.objectPosition = visualStyle.objectPosition;
                 proxy.append(image);
             }
             return { proxy, rect };
@@ -717,7 +872,7 @@
         }
 
         function runFallbackSharedTransition(source, update, getTarget, options = {}) {
-            const { onFinish, duration = 400, compositorTransform = false } = options;
+            const { onFinish, duration = 400 } = options;
             const snapshot = createTransitionProxy(source);
             if (!snapshot) {
                 update();
@@ -749,8 +904,6 @@
             const endY = targetRect.top;
             const deltaX = endX - sourceRect.left;
             const deltaY = endY - sourceRect.top;
-            const scaleX = targetRect.width / sourceRect.width;
-            const scaleY = targetRect.height / sourceRect.height;
             let finished = false;
             let finishTimer;
             let reveal;
@@ -792,36 +945,19 @@
                 finish();
             }, duration + 4200);
             if (typeof proxy.animate === 'function') {
-                if (compositorTransform) {
-                    proxy.style.transformOrigin = 'top left';
-                    movement = proxy.animate([
-                        { transform: 'translate3d(0, 0, 0) scale(1, 1)' },
-                        { transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${scaleX}, ${scaleY})` }
-                    ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
-                } else {
-                    movement = proxy.animate([
-                        { left: `${sourceRect.left}px`, top: `${sourceRect.top}px`, width: `${sourceRect.width}px`, height: `${sourceRect.height}px` },
-                        { left: `${endX}px`, top: `${endY}px`, width: `${targetRect.width}px`, height: `${targetRect.height}px` }
-                    ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
-                }
+                movement = proxy.animate([
+                    { width: `${sourceRect.width}px`, height: `${sourceRect.height}px`, transform: 'translate3d(0, 0, 0)' },
+                    { width: `${targetRect.width}px`, height: `${targetRect.height}px`, transform: `translate3d(${deltaX}px, ${deltaY}px, 0)` }
+                ], { duration, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'forwards' });
                 Promise.all([movement.finished.catch(() => {}), targetReady]).then(crossfade);
                 return;
             }
 
-            if (compositorTransform) {
-                proxy.style.transformOrigin = 'top left';
-                proxy.style.setProperty('--archive-flight-x', `${deltaX}px`);
-                proxy.style.setProperty('--archive-flight-y', `${deltaY}px`);
-                proxy.style.setProperty('--archive-flight-scale-x', scaleX);
-                proxy.style.setProperty('--archive-flight-scale-y', scaleY);
-                proxy.classList.add('is-transforming');
-            } else {
-                proxy.style.setProperty('--archive-end-left', `${endX}px`);
-                proxy.style.setProperty('--archive-end-top', `${endY}px`);
-                proxy.style.setProperty('--archive-end-width', `${targetRect.width}px`);
-                proxy.style.setProperty('--archive-end-height', `${targetRect.height}px`);
-                proxy.classList.add('is-moving');
-            }
+            proxy.style.setProperty('--archive-flight-x', `${deltaX}px`);
+            proxy.style.setProperty('--archive-flight-y', `${deltaY}px`);
+            proxy.style.setProperty('--archive-end-width', `${targetRect.width}px`);
+            proxy.style.setProperty('--archive-end-height', `${targetRect.height}px`);
+            proxy.classList.add('is-moving');
             proxy.style.setProperty('--archive-duration', `${duration}ms`);
             proxy.addEventListener('animationend', async () => {
                 await targetReady;
@@ -831,7 +967,6 @@
                 proxy.style.width = `${targetRect.width}px`;
                 proxy.style.height = `${targetRect.height}px`;
                 proxy.classList.remove('is-moving');
-                proxy.classList.remove('is-transforming');
                 proxy.style.transform = 'none';
                 proxy.style.transition = 'opacity 140ms ease-out';
                 target.style.transition = 'opacity 140ms ease-out';
@@ -911,6 +1046,8 @@
 
         function openArchive() {
             if (archiveIsOpen()) return;
+            clearArchiveExit();
+            clearHomeReturnAssembly();
             const anchor = findTransitionAnchor();
             transitionAnchor = anchor;
             if (anchor && archiveGrid.firstElementChild !== anchor.entry) {
@@ -934,6 +1071,7 @@
                 archiveView.removeAttribute('inert');
                 archiveView.setAttribute('aria-hidden', 'false');
                 archiveView.classList.add('is-open');
+                animateArchiveAssembly(anchor?.entry);
                 archiveTrigger.classList.add('is-active');
                 archiveTrigger.setAttribute('aria-current', 'page');
                 archiveTrigger.setAttribute('aria-expanded', 'true');
@@ -946,7 +1084,7 @@
                 anchor?.item.homeElement,
                 update,
                 () => anchor?.entry.querySelector('.archive-visual'),
-                { duration: 620, compositorTransform: true }
+                { duration: archiveEntranceDuration() }
             );
         }
 
@@ -956,8 +1094,15 @@
             resumeVisibleAutoplay();
         }
 
-        function closeArchive(restoreFocus = true, deferMediaResume = false) {
+        function closeArchive(restoreFocus = true, deferMediaResume = false, fadeDuration = 0) {
             if (!archiveIsOpen()) return;
+            clearArchiveAssembly();
+            clearArchiveExit();
+            if (fadeDuration > 0) {
+                archiveView.style.setProperty('--archive-exit-duration', `${fadeDuration}ms`);
+                archiveView.classList.add('is-closing');
+                archiveExitTimer = window.setTimeout(clearArchiveExit, fadeDuration + 40);
+            }
             archiveView.classList.remove('is-open');
             archiveView.setAttribute('aria-hidden', 'true');
             archiveView.inert = true;
@@ -978,10 +1123,12 @@
 
         function leaveArchive() {
             if (!archiveIsOpen()) return;
+            delete mainContainer.dataset.archiveReturnCentering;
             const visibleAnchor = !viewerIsOpen() ? findVisibleArchiveAnchor() : null;
             const viewerItem = viewerIsOpen() ? items[currentIndex] : null;
             const viewerEntry = viewerIsOpen() ? archiveGrid.querySelector(`.archive-entry[data-archive-index="${currentIndex}"]`) : null;
-            const viewerAnchor = viewerItem?.homeElement && viewerEntry ? {
+            const viewerAnchor = viewerItem?.homeElement && viewerEntry && itemMatchesHomeElement(viewerItem) &&
+                homeElementCanCenter(viewerItem.homeElement) ? {
                 item: viewerItem,
                 entry: viewerEntry
             } : null;
@@ -1003,14 +1150,26 @@
                     archiveGrid.inert = false;
                     archiveViewerMedia.replaceChildren();
                 }
-                closeArchive(false, true);
+                const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                closeArchive(false, true, reduceMotion ? 0 : 850);
+                if (anchor && itemMatchesHomeElement(anchor.item)) {
+                    centerHomeElementForReturn(anchor.item.homeElement);
+                    animateHomeColumnAssembly(anchor.item.homeElement);
+                }
                 restoreArchiveOrder();
             };
 
             runSharedTransition(source, update, () => anchor?.item.homeElement, {
-                duration: 620,
-                compositorTransform: true,
-                onFinish: resumeArchiveMedia
+                duration: 850,
+                onFinish: () => {
+                    const release = () => window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+                        delete mainContainer.dataset.archiveReturnCentering;
+                        resumeArchiveMedia();
+                    }));
+                    if (archiveView.classList.contains('is-closing')) {
+                        window.setTimeout(release, 850);
+                    } else release();
+                }
             });
             transitionAnchor = null;
         }
@@ -1252,6 +1411,11 @@
         }
 
         function recyclePassedItems(surface, scrollTarget, direction) {
+            if (mainContainer.dataset.archiveReturnCentering === 'true') {
+                lastPositions.set(scrollTarget, readPosition(scrollTarget));
+                lastDirections.set(scrollTarget, 0);
+                return;
+            }
             const isWindow = scrollTarget === window;
             const viewportTop = isWindow ? 0 : surface.getBoundingClientRect().top;
             const items = Array.from(surface.querySelectorAll(':scope > .media-link'));
@@ -1311,6 +1475,16 @@
 
         function scheduleRecycle(surface, scrollTarget) {
             const position = readPosition(scrollTarget);
+            if (mainContainer.dataset.archiveReturnCentering === 'true') {
+                const pendingFrame = scheduledFrames.get(scrollTarget);
+                if (pendingFrame !== undefined) {
+                    window.cancelAnimationFrame(pendingFrame);
+                    scheduledFrames.delete(scrollTarget);
+                }
+                lastPositions.set(scrollTarget, position);
+                lastDirections.set(scrollTarget, 0);
+                return;
+            }
             const previous = lastPositions.get(scrollTarget);
             if (previous !== undefined && Math.abs(position - previous) > 0.5) {
                 lastDirections.set(scrollTarget, Math.sign(position - previous));
@@ -1319,6 +1493,11 @@
             if (scheduledFrames.has(scrollTarget)) return;
             const frame = window.requestAnimationFrame(() => {
                 scheduledFrames.delete(scrollTarget);
+                if (mainContainer.dataset.archiveReturnCentering === 'true') {
+                    lastPositions.set(scrollTarget, readPosition(scrollTarget));
+                    lastDirections.set(scrollTarget, 0);
+                    return;
+                }
                 recyclePassedItems(surface, scrollTarget, lastDirections.get(scrollTarget) || 0);
             });
             scheduledFrames.set(scrollTarget, frame);

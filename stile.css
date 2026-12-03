@@ -463,6 +463,18 @@ body.archive-open .site-footer {
     transition: opacity 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 0s;
 }
 
+.archive-view.is-closing {
+    visibility: visible;
+    pointer-events: none;
+    transform: none;
+    animation: archive-view-exit var(--archive-exit-duration, 850ms) cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes archive-view-exit {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
 body.archive-shared-transitioning .archive-view {
     transition: none !important;
 }
@@ -493,6 +505,22 @@ body.archive-viewer-open .archive-transition-proxy {
 
 .archive-entry {
     min-width: 0;
+}
+
+.archive-view.is-assembling .archive-entry--assembling {
+    animation: archive-tile-assemble 460ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: var(--archive-entry-delay, 0ms);
+}
+
+@keyframes archive-tile-assemble {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 0.65rem, 0) scale(0.975);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
 }
 
 .archive-item {
@@ -604,32 +632,35 @@ body.archive-viewer-open .archive-transition-proxy {
     z-index: calc(var(--z-archive) + 1);
     overflow: hidden;
     pointer-events: none;
-    contain: paint;
-    will-change: left, top, width, height, opacity;
+    contain: layout paint;
+    will-change: width, height, transform, opacity;
 }
 
 .archive-transition-proxy.is-moving {
     animation: archive-media-flight var(--archive-duration) cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
 }
 
-.archive-transition-proxy.is-transforming {
-    will-change: transform, opacity;
-    animation: archive-media-flight-transform var(--archive-duration) cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
-}
-
 @keyframes archive-media-flight {
-    78%, 100% {
-        left: var(--archive-end-left);
-        top: var(--archive-end-top);
+    to {
         width: var(--archive-end-width);
         height: var(--archive-end-height);
+        transform: translate3d(var(--archive-flight-x), var(--archive-flight-y), 0);
     }
 }
 
-@keyframes archive-media-flight-transform {
+.home-return--assembling {
+    animation: home-column-assemble 460ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: var(--home-return-delay, 0ms);
+}
+
+@keyframes home-column-assemble {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 0.65rem, 0) scale(0.985);
+    }
     to {
-        transform: translate3d(var(--archive-flight-x), var(--archive-flight-y), 0)
-            scale(var(--archive-flight-scale-x), var(--archive-flight-scale-y));
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
     }
 }
 
