@@ -238,6 +238,65 @@
         let archiveOpening = false;
         let archiveDataReadyResolve;
         const archiveDataReady = new Promise(resolve => { archiveDataReadyResolve = resolve; });
+        const archiveImagePreloadStates = new WeakMap();
+        const archiveImagePreloadTasks = new Map();
+        const archiveImagePreloadQueue = [];
+        let activeArchiveImagePreloads = 0;
+        let archiveHoverTimer = 0;
+        let archiveHoveredEntry = null;
+
+        function preloadArchiveImage(item, priority = 0) {
+            if (item?.type !== 'image' || !item.fullSrc || item.fullSrc === item.preview) {
+                return Promise.resolve(false);
+            }
+            if (archiveImagePreloadStates.get(item) === 'ready') return Promise.resolve(true);
+
+            let task = archiveImagePreloadTasks.get(item);
+            if (task) {
+                if (priority > task.priority) {
+                    task.priority = priority;
+                    if (task.image) task.image.fetchPriority = priority ? 'high' : 'low';
+                    archiveImagePreloadQueue.sort((a, b) => b.priority - a.priority);
+                }
+                return task.promise;
+            }
+
+            task = { item, priority, image: null, resolve: null };
+            task.promise = new Promise(resolve => { task.resolve = resolve; });
+            archiveImagePreloadTasks.set(item, task);
+            archiveImagePreloadQueue.push(task);
+            archiveImagePreloadQueue.sort((a, b) => b.priority - a.priority);
+            processArchiveImagePreloadQueue();
+            return task.promise;
+        }
+
+        function processArchiveImagePreloadQueue() {
+            while (archiveImagePreloadQueue.length) {
+                const task = archiveImagePreloadQueue[0];
+                const concurrencyLimit = task.priority >= 2 ? 3 : 2;
+                if (activeArchiveImagePreloads >= concurrencyLimit) return;
+                archiveImagePreloadQueue.shift();
+                activeArchiveImagePreloads++;
+                archiveImagePreloadStates.set(task.item, 'loading');
+
+                const image = new Image();
+                task.image = image;
+                image.decoding = 'async';
+                image.fetchPriority = task.priority ? 'high' : 'low';
+                image.src = task.item.fullSrc;
+                image.decode().then(() => {
+                    archiveImagePreloadStates.set(task.item, 'ready');
+                    finishArchiveImagePreload(task, true);
+                }).catch(() => finishArchiveImagePreload(task, false));
+            }
+        }
+
+        function finishArchiveImagePreload(task, ready) {
+            archiveImagePreloadTasks.delete(task.item);
+            activeArchiveImagePreloads--;
+            task.resolve(ready);
+            processArchiveImagePreloadQueue();
+        }
 
         const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
         const getVideoSource = video => {
@@ -320,6 +379,22 @@
         const language = getLanguage();
         const dictionary = translations[language];
         const archiveImageLabel = dictionary.archiveImageLabel;
+        const archiveImageObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                if (!entry.isIntersecting) return;
+                archiveImageObserver.unobserve(entry.target);
+                preloadArchiveImage(items[Number(entry.target.dataset.archiveIndex)], 0);
+            });
+        }, { root: archiveGrid, rootMargin: '240px 0px' }) : null;
+
+        function observeArchiveImage(entry, item) {
+            if (item.type === 'image') archiveImageObserver?.observe(entry);
+        }
+
+        function archiveItemFromTarget(target) {
+            const entry = target.closest('.archive-entry');
+            return entry ? { entry, item: items[Number(entry.dataset.archiveIndex)] } : null;
+        }
 
         function renderGrid() {
             items.forEach((item, index) => {
@@ -340,6 +415,7 @@
                         image.height = 320;
                         button.replaceChildren(image);
                     }
+                    observeArchiveImage(entry, item);
                     return;
                 }
 
@@ -376,8 +452,36 @@
 
                 entry.append(button);
                 archiveGrid.append(entry);
+                observeArchiveImage(entry, item);
             });
         }
+
+        archiveGrid.addEventListener('pointerover', event => {
+            if (event.pointerType === 'touch') return;
+            const target = archiveItemFromTarget(event.target);
+            if (!target || target.entry.contains(event.relatedTarget)) return;
+            archiveHoveredEntry = target.entry;
+            window.clearTimeout(archiveHoverTimer);
+            archiveHoverTimer = window.setTimeout(() => {
+                if (archiveHoveredEntry === target.entry) preloadArchiveImage(target.item, 1);
+            }, 120);
+        });
+        archiveGrid.addEventListener('pointerout', event => {
+            const target = archiveItemFromTarget(event.target);
+            if (!target || target.entry.contains(event.relatedTarget)) return;
+            if (archiveHoveredEntry === target.entry) {
+                archiveHoveredEntry = null;
+                window.clearTimeout(archiveHoverTimer);
+            }
+        });
+        archiveGrid.addEventListener('focusin', event => {
+            const target = archiveItemFromTarget(event.target);
+            if (target) preloadArchiveImage(target.item, 2);
+        });
+        archiveGrid.addEventListener('pointerdown', event => {
+            const target = archiveItemFromTarget(event.target);
+            if (target) preloadArchiveImage(target.item, 2);
+        });
 
         fetch(new URL('archive-media.json', document.baseURI))
             .then(response => {
@@ -727,14 +831,11 @@
                 archiveViewerMedia.append(image);
 
                 if (item.fullSrc && item.fullSrc !== previewSource) {
-                    const fullImage = new Image();
-                    fullImage.decoding = 'async';
-                    fullImage.fetchPriority = 'high';
-                    fullImage.src = item.fullSrc;
-                    fullImage.decode().then(() => {
+                    preloadArchiveImage(item, 2).then(ready => {
+                        if (!ready) return;
                         if (currentIndex !== items.indexOf(item) || !viewerIsOpen()) return;
-                        image.src = fullImage.src;
-                    }).catch(() => {});
+                        image.src = item.fullSrc;
+                    });
                 }
                 return image;
             }
@@ -1069,6 +1170,7 @@
             clearHomeReturnAssembly();
             const anchor = findTransitionAnchor();
             transitionAnchor = anchor;
+            if (anchor?.item.type === 'image') preloadArchiveImage(anchor.item, 2);
             if (anchor && archiveGrid.firstElementChild !== anchor.entry) {
                 archiveGrid.prepend(anchor.entry);
             }
