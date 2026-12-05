@@ -6,6 +6,7 @@ Requires ImageMagick (`magick`) and FFmpeg (`ffprobe`). Run from any directory:
 """
 
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -84,6 +85,74 @@ def dimensions(path, kind):
     return width / height
 
 
+def check_archive_manifest(errors, checked):
+    manifest_path = ROOT / "archive-media.json"
+    if not manifest_path.is_file():
+        errors.append("Missing archive-media.json")
+        return
+
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        errors.append(f"Could not read archive-media.json: {error}")
+        return
+
+    for kind, assets in (("image", manifest.get("images", [])), ("video", manifest.get("videos", []))):
+        for asset in assets:
+            title = asset.get("title") or asset.get("fullSrc") or asset.get("src") or "untitled"
+            width, height = asset.get("width"), asset.get("height")
+            try:
+                declared = int(width) / int(height)
+            except (TypeError, ValueError, ZeroDivisionError):
+                errors.append(f"Invalid or missing width/height in archive manifest for {title}")
+                continue
+
+            source_paths = [asset.get("fullSrc")]
+            source_paths.append(asset.get("src") if kind == "video" else asset.get("preview"))
+            for value in dict.fromkeys(source_paths):
+                path = local_path(value)
+                if path is None:
+                    errors.append(f"Missing local archive source for {title}: {value}")
+                    continue
+                if not path.is_file():
+                    errors.append(f"Missing local archive media: {path.relative_to(ROOT)}")
+                    continue
+                checked.add(path)
+                suffix = path.suffix.lower()
+                if suffix not in ASSET_SUFFIXES:
+                    continue
+                media_kind = "image" if suffix in IMAGE_SUFFIXES else "video"
+                try:
+                    ratio = dimensions(path, media_kind)
+                except (OSError, ValueError, subprocess.CalledProcessError, KeyError) as error:
+                    errors.append(f"Could not inspect {path.relative_to(ROOT)}: {error}")
+                    continue
+                if not ratio_close(ratio, declared):
+                    errors.append(
+                        f"Archive aspect ratio mismatch for {path.relative_to(ROOT)}: "
+                        f"media {ratio:.4f}, declared {width}:{height} ({declared:.4f})."
+                    )
+
+            thumbnail_path = local_path(asset.get("thumbnail"))
+            if thumbnail_path is None or not thumbnail_path.is_file():
+                errors.append(f"Missing archive thumbnail for {title}: {asset.get('thumbnail')}")
+                continue
+            checked.add(thumbnail_path)
+            try:
+                result = subprocess.run(
+                    ["magick", "identify", "-format", "%w %h", str(thumbnail_path)],
+                    check=True, capture_output=True, text=True,
+                )
+                thumb_width, thumb_height = map(int, result.stdout.split())
+                if (thumb_width, thumb_height) != (480, 320):
+                    errors.append(
+                        f"Archive thumbnail {thumbnail_path.relative_to(ROOT)} is "
+                        f"{thumb_width}x{thumb_height}; expected 480x320."
+                    )
+            except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                errors.append(f"Could not inspect archive thumbnail {thumbnail_path.relative_to(ROOT)}: {error}")
+
+
 def main():
     parser = MediaParser()
     parser.feed(HTML_FILE.read_text(encoding="utf-8"))
@@ -156,7 +225,9 @@ def main():
                     f"media {ratio:.4f}, declared {width}:{height} ({declared:.4f})."
                 )
 
-    print(f"Checked {len(parser.elements)} media elements and {len(checked)} referenced local files.")
+    check_archive_manifest(errors, checked)
+
+    print(f"Checked {len(parser.elements)} HTML media elements, archive manifest entries, and {len(checked)} local files.")
     if errors:
         print("\n".join(f"ERROR: {error}" for error in errors))
         return 1

@@ -235,6 +235,9 @@
         let archiveExitTimer = 0;
         let homeReturnAssemblyTimer = 0;
         let homeReturnAssemblyEntries = [];
+        let archiveOpening = false;
+        let archiveDataReadyResolve;
+        const archiveDataReady = new Promise(resolve => { archiveDataReadyResolve = resolve; });
 
         const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
         const getVideoSource = video => {
@@ -322,16 +325,19 @@
             items.forEach((item, index) => {
                 let entry = archiveGrid.querySelector(`.archive-entry[data-archive-index="${index}"]`);
                 if (entry) {
-                    if (item.preview && !entry.querySelector('.archive-thumb')) {
+                    const thumbnailSource = item.thumbnail || item.preview;
+                    const currentImage = entry.querySelector('.archive-thumb');
+                    if (thumbnailSource && (!currentImage || currentImage.getAttribute('src') !== thumbnailSource)) {
                         const button = entry.querySelector('.archive-item');
                         const image = document.createElement('img');
                         image.className = 'archive-thumb archive-visual';
-                        image.src = item.preview;
+                        image.src = thumbnailSource;
                         image.alt = '';
-                        image.loading = 'lazy';
+                        image.loading = 'eager';
                         image.decoding = 'async';
-                        image.width = item.width;
-                        image.height = item.height;
+                        image.fetchPriority = 'low';
+                        image.width = 480;
+                        image.height = 320;
                         button.replaceChildren(image);
                     }
                     return;
@@ -349,15 +355,17 @@
                 const title = item.titleKey ? dictionary[item.titleKey] : item.title;
                 button.setAttribute('aria-label', archiveImageLabel.replace('{title}', title));
 
-                if (item.preview) {
+                const thumbnailSource = item.thumbnail || item.preview;
+                if (thumbnailSource) {
                     const image = document.createElement('img');
                     image.className = 'archive-thumb archive-visual';
-                    image.src = item.preview;
+                    image.src = thumbnailSource;
                     image.alt = '';
-                    image.loading = 'lazy';
+                    image.loading = 'eager';
                     image.decoding = 'async';
-                    image.width = item.width;
-                    image.height = item.height;
+                    image.fetchPriority = 'low';
+                    image.width = 480;
+                    image.height = 320;
                     button.append(image);
                 } else {
                     const placeholder = document.createElement('span');
@@ -371,9 +379,7 @@
             });
         }
 
-        renderGrid();
-
-        fetch(new URL('archive-media.json', document.baseURI), { cache: 'no-store' })
+        fetch(new URL('archive-media.json', document.baseURI))
             .then(response => {
                 if (!response.ok) throw new Error(`Archive media manifest returned ${response.status}`);
                 return response.json();
@@ -384,12 +390,14 @@
                         (item.fullSrc === asset.fullSrc || (asset.preview && item.preview === asset.preview)));
                     if (existing) {
                         if (!existing.preview && asset.preview) existing.preview = asset.preview;
+                        existing.thumbnail = asset.thumbnail || existing.thumbnail || '';
                         return;
                     }
                     items.push({
                         type: 'image',
                         title: asset.title || titleForPath(asset.fullSrc),
                         preview: asset.preview || '',
+                        thumbnail: asset.thumbnail || '',
                         fullSrc: asset.fullSrc,
                         width: Number(asset.width) || 4,
                         height: Number(asset.height) || 3
@@ -403,12 +411,14 @@
                         const variant = existing.variants.find(entry => entry.src === asset.src);
                         variant.fullSrc = asset.fullSrc || asset.src;
                         if (!existing.preview && asset.preview) existing.preview = asset.preview;
+                        existing.thumbnail = asset.thumbnail || existing.thumbnail || '';
                         return;
                     }
                     items.push({
                         type: 'video',
                         title: asset.title || titleForPath(asset.src),
                         preview: asset.preview || '',
+                        thumbnail: asset.thumbnail || '',
                         variants: [{ src: asset.src, fullSrc: asset.fullSrc || asset.src, labelKey: null }],
                         width: Number(asset.width) || 16,
                         height: Number(asset.height) || 9,
@@ -422,8 +432,13 @@
                     item.preview && item.preview === colorBlendVideo?.getAttribute('poster'));
                 if (colorBlendItem) colorBlendItem.homeElement = colorBlend;
                 renderGrid();
+                archiveDataReadyResolve();
             })
-            .catch(error => console.warn('Portfolio archive media list could not be loaded.', error));
+            .catch(error => {
+                console.warn('Portfolio archive media list could not be loaded.', error);
+                renderGrid();
+                archiveDataReadyResolve();
+            });
 
         function archiveIsOpen() {
             return archiveView.classList.contains('is-open');
@@ -1044,7 +1059,11 @@
             runSharedTransition(source, update, () => archiveViewerMedia.querySelector('img, video'));
         }
 
-        function openArchive() {
+        async function openArchive() {
+            if (archiveIsOpen() || archiveOpening) return;
+            archiveOpening = true;
+            await archiveDataReady;
+            archiveOpening = false;
             if (archiveIsOpen()) return;
             clearArchiveExit();
             clearHomeReturnAssembly();
