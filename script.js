@@ -238,10 +238,6 @@
         let archiveOpening = false;
         let archiveDataReadyResolve;
         const archiveDataReady = new Promise(resolve => { archiveDataReadyResolve = resolve; });
-        const archiveImagePreloadStates = new WeakMap();
-        const archiveImagePreloadTasks = new Map();
-        const archiveImagePreloadQueue = [];
-        let activeArchiveImagePreloads = 0;
         let archiveHoverTimer = 0;
         let archiveHoveredEntry = null;
 
@@ -249,53 +245,7 @@
             if (item?.type !== 'image' || !item.fullSrc || item.fullSrc === item.preview) {
                 return Promise.resolve(false);
             }
-            if (archiveImagePreloadStates.get(item) === 'ready') return Promise.resolve(true);
-
-            let task = archiveImagePreloadTasks.get(item);
-            if (task) {
-                if (priority > task.priority) {
-                    task.priority = priority;
-                    if (task.image) task.image.fetchPriority = priority ? 'high' : 'low';
-                    archiveImagePreloadQueue.sort((a, b) => b.priority - a.priority);
-                }
-                return task.promise;
-            }
-
-            task = { item, priority, image: null, resolve: null };
-            task.promise = new Promise(resolve => { task.resolve = resolve; });
-            archiveImagePreloadTasks.set(item, task);
-            archiveImagePreloadQueue.push(task);
-            archiveImagePreloadQueue.sort((a, b) => b.priority - a.priority);
-            processArchiveImagePreloadQueue();
-            return task.promise;
-        }
-
-        function processArchiveImagePreloadQueue() {
-            while (archiveImagePreloadQueue.length) {
-                const task = archiveImagePreloadQueue[0];
-                const concurrencyLimit = task.priority >= 2 ? 3 : 2;
-                if (activeArchiveImagePreloads >= concurrencyLimit) return;
-                archiveImagePreloadQueue.shift();
-                activeArchiveImagePreloads++;
-                archiveImagePreloadStates.set(task.item, 'loading');
-
-                const image = new Image();
-                task.image = image;
-                image.decoding = 'async';
-                image.fetchPriority = task.priority ? 'high' : 'low';
-                image.src = task.item.fullSrc;
-                image.decode().then(() => {
-                    archiveImagePreloadStates.set(task.item, 'ready');
-                    finishArchiveImagePreload(task, true);
-                }).catch(() => finishArchiveImagePreload(task, false));
-            }
-        }
-
-        function finishArchiveImagePreload(task, ready) {
-            archiveImagePreloadTasks.delete(task.item);
-            activeArchiveImagePreloads--;
-            task.resolve(ready);
-            processArchiveImagePreloadQueue();
+            return preloadImageSource(item.fullSrc, priority);
         }
 
         const splitList = value => value ? value.split(',').map(path => path.trim()).filter(Boolean) : [];
@@ -1382,19 +1332,29 @@
             const loresGallery     = img.dataset.gallery      ? img.dataset.gallery.split(',')      : [];
             const hiresGallery     = img.dataset.hiresGallery ? img.dataset.hiresGallery.split(',') : [];
             let index = 0;
+            let imageRequest = 0;
             if (loresGallery.length === 0) return;
             const control = img.closest('button') || img;
             control.addEventListener('click', () => {
                 cancelPendingImageUpgrade(img);
                 index = (index + 1) % (loresGallery.length + 1);
-                let targetSrc;
+                const request = ++imageRequest;
+                let previewSrc;
+                let fullSrc;
                 if (index === 0) {
-                    targetSrc = (img.dataset.isSwapped === 'true') ? img.dataset.hiresSrc : originalLoresSrc;
+                    previewSrc = originalLoresSrc;
+                    fullSrc = img.dataset.hiresSrc;
                 } else {
-                    const hiresAvailable = hiresGallery.length >= index;
-                    targetSrc = hiresAvailable ? hiresGallery[index - 1] : loresGallery[index - 1];
+                    previewSrc = loresGallery[index - 1];
+                    fullSrc = hiresGallery[index - 1];
                 }
-                img.src = targetSrc;
+                img.src = previewSrc;
+                if (!fullSrc) return;
+                preloadImageSource(fullSrc, 2).then(ready => {
+                    if (!ready || request !== imageRequest) return;
+                    img.src = fullSrc;
+                    if (index === 0) img.dataset.isSwapped = 'true';
+                });
             });
         });
     }
@@ -1779,14 +1739,6 @@
         const archiveIsOpen = () => archiveView?.classList.contains('is-open') === true;
         const playAttempts = new WeakSet();
         const startedVideos = new WeakSet();
-        const videosAwaitingReadiness = new Set(videos.filter(video =>
-            video.dataset.src || video.querySelector('source[data-src], source[src]')
-        ));
-        let resolveAllVideosReady;
-        const allVideosReady = new Promise(resolve => {
-            resolveAllVideosReady = resolve;
-            if (videosAwaitingReadiness.size === 0) resolve();
-        });
         const columnQueues = new Map();
         const activeLoads = new Map();
         const maxLoadsPerColumn = 1;
@@ -1806,6 +1758,7 @@
                 video.controls = false;
             }
             video.preload = video.dataset.autoplay === 'true' ? 'auto' : video.preload;
+            video.fetchPriority = video.dataset.inView === 'true' ? 'high' : 'low';
             let hasSource = false;
             if (video.dataset.src) {
                 video.src = video.dataset.src;
@@ -1816,10 +1769,7 @@
                 source.removeAttribute('data-src');
                 hasSource = true;
             });
-            if (!hasSource) {
-                markVideoReady(video);
-                return;
-            }
+            if (!hasSource && !video.currentSrc && !video.src && !video.querySelector('source[src]')) return;
             startedVideos.add(video);
             video.dataset.mediaRequested = 'true';
             delete video.dataset.mediaLoaded;
@@ -1839,11 +1789,9 @@
             };
             const onLoadedData = () => {
                 video.dataset.mediaLoaded = 'true';
-                markVideoReady(video);
             };
             const onError = () => {
                 video.dataset.mediaError = 'true';
-                markVideoReady(video);
                 releaseSlot();
             };
             // Some mobile browsers defer hidden-video loading without firing readiness events.
@@ -1855,14 +1803,17 @@
             video.load();
         }
 
-        function markVideoReady(video) {
-            videosAwaitingReadiness.delete(video);
-            if (videosAwaitingReadiness.size === 0) resolveAllVideosReady();
-        }
-
         function loadNextInColumn(column) {
             const queue = columnQueues.get(column);
             if (!queue) return;
+            const priority = video => video.dataset.inView === 'true' ? 2 : video.dataset.near === 'true' ? 1 : 0;
+            const distance = video => {
+                const rect = video.getBoundingClientRect();
+                if (rect.bottom < 0) return -rect.bottom;
+                if (rect.top > innerHeight) return rect.top - innerHeight;
+                return 0;
+            };
+            queue.sort((a, b) => priority(b) - priority(a) || distance(a) - distance(b));
             while (activeLoads.get(column) < maxLoadsPerColumn && queue.length) {
                 const video = queue.shift();
                 if (startedVideos.has(video)) continue;
@@ -1906,11 +1857,25 @@
 
         columnQueues.forEach((_, column) => loadNextInColumn(column));
 
+        if ('IntersectionObserver' in window) {
+            const upcomingObserver = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    const video = entry.target;
+                    video.dataset.near = String(entry.isIntersecting);
+                    if (!entry.isIntersecting) return;
+                    const column = video.closest('.column');
+                    if (column) loadNextInColumn(column);
+                });
+            }, { rootMargin: '480px 0px' });
+            videos.forEach(video => upcomingObserver.observe(video));
+        }
+
         const playbackObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
             entries.forEach(entry => {
                 const video = entry.target;
                 video.dataset.inView = String(entry.isIntersecting);
                 if (entry.isIntersecting) {
+                    video.fetchPriority = 'high';
                     loadVideo(video);
                     if (video.dataset.autoplay === 'true') {
                         video.addEventListener('canplay', () => {
@@ -1952,7 +1917,6 @@
                 if (video.dataset.autoplay === 'true' && video.dataset.inView === 'true') playWhenReady(video);
             });
         };
-        loadVideo.allReady = allVideosReady;
         return loadVideo;
     }
 
@@ -2410,6 +2374,62 @@
     }
     
     const pendingImageUpgrades = new WeakMap();
+    const imagePreloadStates = new Map();
+    const imagePreloadTasks = new Map();
+    const imagePreloadQueue = [];
+    const maxConcurrentImagePreloads = window.matchMedia('(max-width: 768px)').matches ? 1 : 2;
+    let activeImagePreloads = 0;
+
+    function preloadImageSource(source, priority = 0) {
+        if (!source) return Promise.resolve(false);
+        const key = new URL(source, document.baseURI).href;
+        if (imagePreloadStates.get(key) === 'ready') return Promise.resolve(true);
+
+        let task = imagePreloadTasks.get(key);
+        if (task) {
+            if (priority > task.priority) {
+                task.priority = priority;
+                if (task.image) task.image.fetchPriority = priority >= 2 ? 'high' : 'low';
+                imagePreloadQueue.sort((a, b) => b.priority - a.priority);
+            }
+            return task.promise;
+        }
+
+        task = { key, source, priority, image: null, resolve: null };
+        task.promise = new Promise(resolve => { task.resolve = resolve; });
+        imagePreloadTasks.set(key, task);
+        imagePreloadQueue.push(task);
+        imagePreloadQueue.sort((a, b) => b.priority - a.priority);
+        processImagePreloadQueue();
+        return task.promise;
+    }
+
+    function processImagePreloadQueue() {
+        while (imagePreloadQueue.length) {
+            const task = imagePreloadQueue[0];
+            const concurrencyLimit = task.priority >= 2
+                ? maxConcurrentImagePreloads + 1
+                : maxConcurrentImagePreloads;
+            if (activeImagePreloads >= concurrencyLimit) return;
+            imagePreloadQueue.shift();
+            activeImagePreloads++;
+
+            const image = new Image();
+            task.image = image;
+            image.decoding = 'async';
+            image.fetchPriority = task.priority >= 2 ? 'high' : 'low';
+            image.src = task.source;
+            image.decode().then(() => finishImagePreload(task, true), () => finishImagePreload(task, false));
+        }
+    }
+
+    function finishImagePreload(task, ready) {
+        imagePreloadTasks.delete(task.key);
+        activeImagePreloads--;
+        if (ready) imagePreloadStates.set(task.key, 'ready');
+        task.resolve(ready);
+        processImagePreloadQueue();
+    }
 
     function cancelPendingImageUpgrade(img) {
         const request = pendingImageUpgrades.get(img);
@@ -2418,86 +2438,71 @@
         request.resolve(false);
     }
 
-    function swapImageWhenDecoded(img, source) {
+    function swapImageWhenDecoded(img, source, priority = 0) {
         const pending = pendingImageUpgrades.get(img);
-        if (pending?.source === source) return pending.promise;
-        const request = {};
+        if (pending?.source === source) {
+            preloadImageSource(source, priority);
+            return pending.promise;
+        }
+        if (pending) cancelPendingImageUpgrade(img);
+        const request = { source };
         request.source = source;
         request.promise = new Promise(resolve => { request.resolve = resolve; });
-        const hiresImage = new Image();
-        hiresImage.fetchPriority = 'low';
         pendingImageUpgrades.set(img, request);
         const finish = swapped => {
             if (pendingImageUpgrades.get(img) === request) pendingImageUpgrades.delete(img);
             request.resolve(swapped);
         };
-        hiresImage.onload = async () => {
-            if (hiresImage.naturalWidth === 0) {
+        preloadImageSource(source, priority).then(ready => {
+            if (pendingImageUpgrades.get(img) !== request) return;
+            if (!ready) {
                 finish(false);
                 return;
             }
-            if (typeof hiresImage.decode === 'function') {
-                try {
-                    await hiresImage.decode();
-                } catch {
-                    finish(false);
-                    return;
-                }
-            }
-            if (pendingImageUpgrades.get(img) !== request) return;
             img.src = source;
             img.dataset.isSwapped = 'true';
             finish(true);
-        };
-        hiresImage.onerror = () => {
-            finish(false);
-        };
-        hiresImage.src = source;
+        });
         return request.promise;
     }
 
     function setupHiresSwapping() {
         if (hiresSwappingStarted) return;
         hiresSwappingStarted = true;
-        const overlayImage = document.querySelector('.about-image');
-        const images = [...galleryImages, ...(overlayImage ? [overlayImage] : [])];
-        const imageJobs = images
-            .filter(img => img.dataset.hiresSrc && img.dataset.isSwapped !== 'true')
-            .map(img => ({ img, source: img.dataset.hiresSrc }));
-        const auxiliarySources = [...new Set(images.flatMap(img =>
-            (img.dataset.hiresGallery || '').split(',').map(source => source.trim()).filter(Boolean)
-        ))];
-        const jobs = [
-            ...imageJobs,
-            ...auxiliarySources.map(source => ({ source }))
-        ];
-        const concurrency = window.matchMedia('(max-width: 768px)').matches ? 1 : 2;
-
-        const preloadAndDecode = source => new Promise(resolve => {
-            const image = new Image();
-            image.fetchPriority = 'low';
-            image.onload = () => {
-                if (typeof image.decode === 'function') image.decode().then(resolve, resolve);
-                else resolve();
-            };
-            image.onerror = resolve;
-            image.src = source;
-        });
-        const processNext = () => {
-            const job = jobs.shift();
-            if (!job) return;
-            const request = job.img
-                ? swapImageWhenDecoded(job.img, job.source)
-                : preloadAndDecode(job.source);
-            request.finally(processNext);
+        const observeImage = image => image.dataset.hiresSrc || image.dataset.hiresGallery;
+        const prepareImage = image => {
+            const rect = image.getBoundingClientRect();
+            const priority = rect.bottom > 0 && rect.top < innerHeight ? 1 : 0;
+            if (image.dataset.hiresSrc && image.dataset.isSwapped !== 'true') {
+                swapImageWhenDecoded(image, image.dataset.hiresSrc, priority);
+            }
+            image.dataset.hiresGallery?.split(',').map(source => source.trim()).filter(Boolean)
+                .forEach(source => preloadImageSource(source, 0));
         };
-        for (let index = 0; index < concurrency; index++) processNext();
+
+        if ('IntersectionObserver' in window) {
+            const imageObserver = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    if (!entry.isIntersecting) return;
+                    imageObserver.unobserve(entry.target);
+                    prepareImage(entry.target);
+                });
+            }, { rootMargin: '360px 0px' });
+            galleryImages.forEach(image => {
+                if (observeImage(image)) imageObserver.observe(image);
+            });
+        } else {
+            galleryImages.forEach(image => {
+                const rect = image.getBoundingClientRect();
+                if (rect.bottom > 0 && rect.top < innerHeight) prepareImage(image);
+            });
+        }
     }
     
     function upgradeOverlayImage() {
         const overlayImage = document.querySelector('.about-image');
         if (!hiresSwappingStarted || !overlayImage || !overlayImage.dataset.hiresSrc || overlayImage.dataset.isSwapped === 'true') return;
-        swapImageWhenDecoded(overlayImage, overlayImage.dataset.hiresSrc);
+        swapImageWhenDecoded(overlayImage, overlayImage.dataset.hiresSrc, 2);
     }
     
     function setupInfiniteCarousel(carouselElement) {
@@ -2513,7 +2518,7 @@
             if (!hiresSwappingStarted) return;
             const img = item.tagName === 'IMG' ? item : item.querySelector('img');
             if (img && img.dataset.hiresSrc && !img.dataset.isSwapped) {
-                swapImageWhenDecoded(img, img.dataset.hiresSrc);
+                swapImageWhenDecoded(img, img.dataset.hiresSrc, 1);
             }
         }
 
@@ -2864,11 +2869,9 @@
             criticalItems.find(media => media.tagName === 'IMG' && media.closest('.column') === surface)
         ).filter(Boolean));
         const loadingImages = new WeakSet();
-        const completedImageSurfaces = new Set();
         const activeImageLoads = new Map(imageSurfaces.map(surface => [surface, 0]));
         const maxImagesPerSurface = 2;
         let backgroundImagesStarted = false;
-        let hiresStartScheduled = false;
         const completeImage = img => new Promise(resolve => {
             const finish = () => {
                 img.removeEventListener('load', onLoad);
@@ -2911,12 +2914,6 @@
             imageQueues.forEach(queue => queue.forEach(img => upcomingObserver.observe(img)));
         }
 
-        const maybeStartHiresImages = () => {
-            if (!backgroundImagesStarted || hiresStartScheduled || completedImageSurfaces.size < imageSurfaces.length) return;
-            hiresStartScheduled = true;
-            Promise.resolve(prepareVideo?.allReady).then(setupHiresSwapping);
-        };
-
         processImageQueue = surface => {
             const queue = imageQueues.get(surface);
             if (!queue) return;
@@ -2931,16 +2928,12 @@
                 });
                 img.loading = 'eager';
             }
-            if (!queue.length && activeImageLoads.get(surface) === 0) {
-                completedImageSurfaces.add(surface);
-                maybeStartHiresImages();
-            }
         };
         startBackgroundImageLoading = () => {
             if (backgroundImagesStarted) return;
             backgroundImagesStarted = true;
             imageQueues.forEach((_, surface) => processImageQueue(surface));
-            maybeStartHiresImages();
+            setupHiresSwapping();
         };
 
         if (criticalItems.length === 0) {
